@@ -355,7 +355,8 @@ class ParcelLedger:
         for key, p in items[:maximum]:
             mark = STATUS_EMOJI.get(p["status"], "📦") + " " if config.get("emojis", True) else ""
             who = p.get("sender", "") if not config.get("redact") else ""
-            name = who or p.get("barcode") or "Parcel"
+            barcode = p.get("barcode", "")
+            name = f"{who} ({barcode})" if who and barcode else (who or barcode or "Parcel")
             muted = " [muted]" if self.is_muted(key, now) else ""
             carrier_list = " / ".join(p.get("carriers", [])[:2]) or p["carrier"]
             line = f"{mark}{carrier_list}: {name} | {STATUS_LABELS.get(p['status'], p['status'])}{muted}"
