@@ -1,0 +1,474 @@
+blueprint:
+  name: "📦 Parcel Automation Manager | Home Assistant & Telegram"
+  author: "3115a083"
+  domain: automation
+  homeassistant:
+    min_version: "2026.11.0"
+  source_url: https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager/parcel_automation_manager.yaml
+  description: >-
+    One event-driven automation for Parcel Aggregator, with independently
+    selectable native Home Assistant notify entities and Telegram.
+    Optional Telegram individual messages can be edited or deleted after
+    delivery; a single editable overview can be pinned manually.
+    Choose events, emoji style, daily digest, pickup reminders, carrier
+    filters and quiet hours. Mute one parcel via Telegram buttons or HA
+    service. Exact barcode deduplication never silently guesses that two
+    different shipments are one parcel. Persistent per-parcel state
+    requires the accompanying Parcel Automation Manager custom integration
+    from this repository. Install and configure it BEFORE importing this
+    blueprint, as described in README.md. No network service other than
+    your configured notification providers is added by the companion.
+  input:
+    source_section:
+      name: "📦 01 | Parcel Aggregator sources"
+      icon: mdi:package-variant
+      input:
+        incoming_sensor:
+          name: "Incoming parcels sensor"
+          default: sensor.parcel_aggregator_incoming_parcels
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        pickup_sensor:
+          name: "Awaiting pickup sensor"
+          default: sensor.parcel_aggregator_awaiting_pickup
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        delivered_sensor:
+          name: "Delivered parcels sensor"
+          default: sensor.parcel_aggregator_delivered_parcels
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        exclude_carriers:
+          name: "Optional carrier exclusions, comma-separated"
+          description: >-
+            Case-insensitive display carrier names. Example: DHL, DPD.
+            Empty means every provider. Exclusions affect notifications
+            and overview display; stored events remain available for
+            deduplication.
+          default: ""
+          selector:
+            text: {}
+        permission_conditions:
+          name: "Optional shared notification conditions"
+          description: >-
+            Native HA conditions with AND/OR groups. These apply to
+            event and scheduled message processing, but Telegram mute
+            buttons work even when these conditions are false.
+            Conditions prevent ALL notification channels for that run.
+          default: []
+          selector:
+            condition: {}
+    event_section:
+      name: "🔔 02 | Notification events"
+      icon: mdi:bell-outline
+      collapsed: true
+      input:
+        selected_events:
+          name: "Notify me about these parcel events"
+          description: >-
+            Events not chosen still update the overview and local
+            bookkeeping, but do not generate individual alerts.
+            The 'Delivered' event is separate from status_changed
+            in Parcel Aggregator.
+          default:
+            - new
+            - out_for_delivery
+            - at_pickup_point
+            - delivered
+            - problem
+            - eta_changed
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: "New parcel registered"
+                  value: new
+                - label: "Label created / registered status"
+                  value: registered
+                - label: "In transit"
+                  value: in_transit
+                - label: "Out for delivery"
+                  value: out_for_delivery
+                - label: "Ready at pickup point"
+                  value: at_pickup_point
+                - label: "Delivered"
+                  value: delivered
+                - label: "Return to sender"
+                  value: returning
+                - label: "Delivery problem"
+                  value: problem
+                - label: "Unknown carrier status"
+                  value: unknown
+                - label: "Delivery window changed"
+                  value: eta_changed
+                - label: "Outgoing parcel status changed"
+                  value: outgoing_status
+                - label: "Outgoing / return parcel delivered"
+                  value: outgoing_delivered
+        eta_min_change_minutes:
+          name: "Ignore delivery window shifts smaller than (minutes)"
+          description: >-
+            Default 30 minutes. First known ETA is always eligible
+            when the ETA event is enabled. Carrier live countdown
+            updates under the threshold do not alert.
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 1440
+              step: 5
+              mode: box
+              unit_of_measurement: min
+        dedup_hours:
+          name: "Suppress repeated identical updates for (hours)"
+          description: >-
+            Exact tracking barcode and event/status fingerprint only.
+            The same barcode from two carriers is treated as one parcel.
+            Distinct codes are never merged without explicit user action
+            through the companion service, avoiding missed shipments.
+          default: 24
+          selector:
+            number:
+              min: 1
+              max: 720
+              step: 1
+              mode: box
+              unit_of_measurement: h
+    native_section:
+      name: "🏠 03 | Native Home Assistant notifications"
+      icon: mdi:home-assistant
+      collapsed: true
+      input:
+        native_enabled:
+          name: "Enable native Home Assistant notifications"
+          default: true
+          selector:
+            boolean: {}
+        native_notify_entities:
+          name: "Native notification recipients"
+          description: >-
+            Choose one or more notify entities. Home Assistant will
+            call notify.send_message on these targets. Without targets
+            native notifications remain silent. Do not select the same
+            Telegram chat here and below unless duplicates are wanted.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: notify
+    telegram_section:
+      name: "✈️ 04 | Telegram notifications"
+      icon: mdi:send
+      collapsed: true
+      input:
+        telegram_enabled:
+          name: "Enable Telegram bot notifications"
+          description: >-
+            Requires Telegram bot integration and an allowed chat.
+            No Telegram action is called when disabled.
+          default: false
+          selector:
+            boolean: {}
+        telegram_chat_id:
+          name: "Allowed Telegram chat ID"
+          description: >-
+            The numeric ID of an explicitly allowed chat.
+            0 disables Telegram sending even when enabled.
+            The bot must have access to this chat.
+          default: 0
+          selector:
+            number:
+              min: -1000000000000000
+              max: 1000000000000000
+              step: 1
+              mode: box
+        telegram_mode:
+          name: "Telegram presentation"
+          description: >-
+            Individual: one editable message per tracked package.
+            Summary: one continually edited overview, which you can
+            pin yourself. Both: summary plus selected individual alerts.
+          default: summary
+          selector:
+            select:
+              options:
+                - label: "One editable pinned-style overview"
+                  value: summary
+                - label: "One editable message per parcel"
+                  value: individual
+                - label: "Overview AND important individual messages"
+                  value: both
+        telegram_callback_event_entity:
+          name: "Optional Telegram bot update EVENT entity"
+          description: >-
+            Select your Telegram bot's event entity so inline Mute
+            and Unmute buttons work. Polling or Webhooks Telegram
+            platform required, not Broadcast. Leave placeholder
+            only when interactive buttons are disabled.
+          default: event.parcel_manager_bot_placeholder
+          selector:
+            entity:
+              filter:
+                - domain: event
+        telegram_buttons:
+          name: "Show Mute 24h / Until delivered / Forever / Unmute buttons"
+          description: >-
+            Individual messages only; callbacks use the bot event
+            entity above. Validate chat ID and optionally user IDs.
+          default: true
+          selector:
+            boolean: {}
+        telegram_allowed_user_ids:
+          name: "Optional Telegram callback user IDs, comma-separated"
+          description: >-
+            If blank, anyone permitted to interact in the selected
+            chat can mute a parcel. For groups, enter allowed
+            numeric Telegram user IDs to restrict button actions.
+          default: ""
+          selector:
+            text: {}
+        telegram_delete_completed:
+          name: "Delete individual Telegram messages after delivery"
+          description: >-
+            Telegram normally allows deletion only for messages
+            younger than 48 hours. Older messages cannot always be
+            deleted and will be updated when possible. This
+            option never deletes the pinned summary message.
+          default: false
+          selector:
+            boolean: {}
+        overview_delivered_hours:
+          name: "Keep delivered parcels in overview (hours)"
+          default: 24
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              mode: box
+              unit_of_measurement: h
+        overview_max_parcels:
+          name: "Maximum parcels shown in Telegram overview"
+          default: 25
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              mode: box
+    digest_section:
+      name: "🗓️ 05 | Daily reports and pickup reminders"
+      icon: mdi:calendar-clock
+      collapsed: true
+      input:
+        daily_digest_enabled:
+          name: "Send a daily summary"
+          default: true
+          selector:
+            boolean: {}
+        daily_digest_time:
+          name: "Daily summary time"
+          default: "08:00:00"
+          selector:
+            time: {}
+        pickup_reminders_enabled:
+          name: "Send daily reminder for parcels waiting at pickup points"
+          default: false
+          selector:
+            boolean: {}
+        pickup_reminder_time:
+          name: "Pickup reminder time"
+          default: "18:00:00"
+          selector:
+            time: {}
+    presentation_section:
+      name: "⚙️ 06 | Style, privacy and quiet hours"
+      icon: mdi:tune
+      collapsed: true
+      input:
+        emojis:
+          name: "Use emojis in all messages"
+          default: true
+          selector:
+            boolean: {}
+        redact_details:
+          name: "Hide sender and parcel contents in notifications"
+          description: >-
+            For shared chats, lock screens and other public targets.
+            Tracking code and carrier remain visible.
+          default: false
+          selector:
+            boolean: {}
+        quiet_start:
+          name: "Optional quiet-hours start"
+          description: >-
+            If start and end are equal, quiet hours are disabled.
+            Suppresses individual alerts, not silent Telegram
+            summary edits. Scheduled reports remain scheduled.
+          default: "22:00:00"
+          selector:
+            time: {}
+        quiet_end:
+          name: "Optional quiet-hours end"
+          default: "07:00:00"
+          selector:
+            time: {}
+        urgent_bypass:
+          name: "Allow delivery problems through quiet hours"
+          default: true
+          selector:
+            boolean: {}
+
+variables:
+  incoming: !input incoming_sensor
+  pickup: !input pickup_sensor
+  delivered: !input delivered_sensor
+  event_list: !input selected_events
+  notify_entities: !input native_notify_entities
+  selected_native_enabled: !input native_enabled
+  selected_telegram_enabled: !input telegram_enabled
+  telegram_id: !input telegram_chat_id
+  selected_mode: !input telegram_mode
+  callback_entity: !input telegram_callback_event_entity
+  selected_buttons: !input telegram_buttons
+  telegram_users: !input telegram_allowed_user_ids
+  delete_completed: !input telegram_delete_completed
+  max_overview: !input overview_max_parcels
+  delivered_hours: !input overview_delivered_hours
+  carriers_excluded: !input exclude_carriers
+  eta_threshold: !input eta_min_change_minutes
+  dedup_window: !input dedup_hours
+  digest_on: !input daily_digest_enabled
+  pickup_on: !input pickup_reminders_enabled
+  show_emojis: !input emojis
+  private_mode: !input redact_details
+  quiet_from: !input quiet_start
+  quiet_to: !input quiet_end
+  urgent_through: !input urgent_bypass
+
+triggers:
+  - trigger: event
+    id: registered
+    event_type: parcel_aggregator_parcel_registered
+  - trigger: event
+    id: status
+    event_type: parcel_aggregator_parcel_status_changed
+  - trigger: event
+    id: delivered
+    event_type: parcel_aggregator_parcel_delivered
+  - trigger: event
+    id: eta
+    event_type: parcel_aggregator_parcel_delivery_time_changed
+  - trigger: event
+    id: outgoing_status
+    event_type: parcel_aggregator_outgoing_parcel_status_changed
+  - trigger: event
+    id: outgoing_delivered
+    event_type: parcel_aggregator_outgoing_parcel_delivered
+  - trigger: state
+    id: reconcile
+    entity_id: !input incoming_sensor
+  - trigger: state
+    id: reconcile_pickup
+    entity_id: !input pickup_sensor
+  - trigger: state
+    id: reconcile_delivered
+    entity_id: !input delivered_sensor
+  - trigger: time
+    id: digest
+    at: !input daily_digest_time
+    enabled: !input daily_digest_enabled
+  - trigger: time
+    id: pickup
+    at: !input pickup_reminder_time
+    enabled: !input pickup_reminders_enabled
+  - trigger: state
+    id: telegram_callback
+    entity_id: !input telegram_callback_event_entity
+    enabled: !input telegram_enabled
+  - trigger: homeassistant
+    id: startup
+    event: start
+
+conditions: []
+
+actions:
+  - variables:
+      notifications_allowed: false
+  - choose:
+      - conditions:
+          - condition: and
+            conditions: !input permission_conditions
+        sequence:
+          - variables:
+              notifications_allowed: true
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'telegram_callback' }}"
+        sequence:
+          - action: parcel_automation_manager.telegram_callback
+            data:
+              instance: "{{ this.entity_id }}"
+              telegram_enabled: "{{ selected_telegram_enabled }}"
+              telegram_chat_id: "{{ telegram_id }}"
+              telegram_buttons: "{{ selected_buttons }}"
+              telegram_allowed_user_ids: "{{ telegram_users }}"
+              telegram_mode: "{{ selected_mode }}"
+              emojis: "{{ show_emojis }}"
+              redact: "{{ private_mode }}"
+              delivered_hours: "{{ delivered_hours }}"
+              max_overview: "{{ max_overview }}"
+              callback_json: >-
+                {{ trigger.to_state.attributes | to_json
+                   if trigger.to_state is not none else '{}' }}
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id != 'telegram_callback' }}"
+        sequence:
+          - action: parcel_automation_manager.process
+            data:
+              instance: "{{ this.entity_id }}"
+              kind: >-
+                {{ 'reconcile' if trigger.id in
+                    ['reconcile_pickup', 'reconcile_delivered', 'startup']
+                    else trigger.id }}
+              parcel_json: >-
+                {{ trigger.event.data | to_json
+                   if trigger.id in
+                   ['registered', 'status', 'delivered', 'eta',
+                    'outgoing_status', 'outgoing_delivered'] else '{}' }}
+              incoming_sensor: "{{ incoming }}"
+              pickup_sensor: "{{ pickup }}"
+              delivered_sensor: "{{ delivered }}"
+              events: "{{ event_list | to_json }}"
+              notifications_allowed: "{{ notifications_allowed }}"
+              native_enabled: "{{ selected_native_enabled }}"
+              notify_targets: "{{ notify_entities | to_json }}"
+              telegram_enabled: "{{ selected_telegram_enabled }}"
+              telegram_chat_id: "{{ telegram_id }}"
+              telegram_mode: "{{ selected_mode }}"
+              telegram_buttons: "{{ selected_buttons }}"
+              telegram_delete_completed: "{{ delete_completed }}"
+              emojis: "{{ show_emojis }}"
+              redact: "{{ private_mode }}"
+              dedup_hours: "{{ dedup_window }}"
+              eta_change_minutes: "{{ eta_threshold }}"
+              exclude_carriers: "{{ carriers_excluded }}"
+              quiet_start: "{{ quiet_from }}"
+              quiet_end: "{{ quiet_to }}"
+              urgent_bypass: "{{ urgent_through }}"
+              delivered_hours: "{{ delivered_hours }}"
+              max_overview: "{{ max_overview }}"
+              digest_enabled: "{{ digest_on }}"
+              pickup_enabled: "{{ pickup_on }}"
+mode: queued
+max: 40
+max_exceeded: warning
