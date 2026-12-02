@@ -1,0 +1,75 @@
+process:
+  name: Process parcel event or scheduled report
+  description: Internal service used by Parcel Automation Manager blueprint.
+  fields:
+    instance:
+      required: true
+      example: automation.parcel_automation_manager
+      selector:
+        text: {}
+    kind:
+      required: true
+      example: registered
+      selector:
+        text: {}
+telegram_callback:
+  name: Process Telegram inline button
+  description: Internal service used by the blueprint's Telegram event trigger.
+  fields:
+    instance:
+      required: true
+      selector:
+        text: {}
+link_parcels:
+  name: Manually link two tracking codes
+  description: >-
+    Explicitly link two codes for the same physical parcel. Do not call
+    unless verified, because an incorrect link could suppress alerts.
+  fields:
+    instance:
+      required: true
+      example: automation.parcel_automation_manager
+      selector:
+        text: {}
+    primary_barcode:
+      required: true
+      selector:
+        text: {}
+    alias_barcode:
+      required: true
+      selector:
+        text: {}
+mute:
+  name: Mute one tracked parcel
+  description: Quiet a parcel for 24 hours, until delivery, or indefinitely.
+  fields:
+    instance:
+      required: true
+      selector:
+        text: {}
+    barcode:
+      required: true
+      selector:
+        text: {}
+    mode:
+      required: true
+      selector:
+        select:
+          options:
+            - label: For 24 hours
+              value: 24h
+            - label: Until delivered
+              value: until_delivered
+            - label: Until manually unmuted
+              value: forever
+unmute:
+  name: Unmute one tracked parcel
+  fields:
+    instance:
+      required: true
+      selector:
+        text: {}
+    barcode:
+      required: true
+      selector:
+        text: {}
