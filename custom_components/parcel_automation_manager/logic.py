@@ -137,6 +137,10 @@ class ParcelLedger:
                 p = self.packages[a]
                 p["seen"].update(secondary.get("seen", {}))
                 p["carriers"] = sorted(set(p.get("carriers", []) + secondary.get("carriers", [])))
+                if STATUS_ORDER.get(secondary.get("status", "unknown"), 0) > STATUS_ORDER.get(
+                        p.get("status", "unknown"), 0):
+                    p["status"] = secondary["status"]
+                    p["delivered_at"] = secondary.get("delivered_at", 0)
                 p["muted_until"] = max(p.get("muted_until", 0), secondary.get("muted_until", 0))
                 p["muted_forever"] = bool(p.get("muted_forever") or secondary.get("muted_forever"))
                 p["muted_until_delivery"] = bool(

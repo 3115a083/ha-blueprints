@@ -70,7 +70,7 @@ The blueprint uses Parcel Aggregator's canonical event families:
 
 The final delivered transition has its **own delivered event**, not an additional status_changed event. Delivery-window changes are filtered by a configurable minimum difference (default 30 minutes), avoiding rolling-ETA alert floods.
 
-An event not selected for notifications still updates the overview and local bookkeeping. Optional carrier exclusions filter messages and the overview.
+An event not selected for notifications still updates the overview and local bookkeeping. Optional carrier exclusions filter messages and the overview. **Shared notification conditions** in section 01, when configured, gate processing of the affected event or report entirely; Telegram mute/unmute buttons remain available even while these conditions are false. Leave these conditions empty to keep the overview and dedup ledger continuously reconciled.
 
 ## Daily summary and pickup reminder
 

@@ -397,18 +397,15 @@ triggers:
     id: startup
     event: start
 
-conditions: []
+conditions:
+  - condition: or
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.id == 'telegram_callback' }}"
+      - condition: and
+        conditions: !input permission_conditions
 
 actions:
-  - variables:
-      notifications_allowed: false
-  - choose:
-      - conditions:
-          - condition: and
-            conditions: !input permission_conditions
-        sequence:
-          - variables:
-              notifications_allowed: true
   - choose:
       - conditions:
           - condition: template
@@ -450,7 +447,6 @@ actions:
               pickup_sensor: "{{ pickup }}"
               delivered_sensor: "{{ delivered }}"
               events: "{{ event_list | to_json }}"
-              notifications_allowed: "{{ notifications_allowed }}"
               native_enabled: "{{ selected_native_enabled }}"
               notify_targets: "{{ notify_entities | to_json }}"
               telegram_enabled: "{{ selected_telegram_enabled }}"
