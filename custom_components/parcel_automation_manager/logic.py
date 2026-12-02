@@ -5,7 +5,7 @@ instance. Persistent state is owned by the integration, never by input_text.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from collections.abc import Mapping
 from hashlib import sha256
 import re
 import time
@@ -166,7 +166,7 @@ class ParcelLedger:
         carrier = clean(item.get("carrier"), 80)
         return "NO_CODE:" + sha256(
             f"{carrier}|{at}|{index}|{clean(item.get('sender'))}".encode()
-        ).hexdigest()[:20]
+        ).hexdigest()[:20].upper()
 
     def _update(self, key, item, now, status_override=None, from_sensor=False):
         if key not in self.packages:
@@ -196,7 +196,9 @@ class ParcelLedger:
             # Sensor snapshots can lag a delivered event. Never regress the
             # terminal status or its delivery timestamp on that lagging data.
             if not (p["status"] == "delivered" and status != "delivered"):
-                if not from_sensor or STATUS_ORDER.get(status, 0) >= STATUS_ORDER.get(p["status"], 0):
+                # Late carrier events must not demote an advanced delivery.
+                # This applies to both sensor snapshots and live events.
+                if STATUS_ORDER.get(status, 0) >= STATUS_ORDER.get(p["status"], 0):
                     p["status"] = status
         if p["status"] == "delivered" and not p["delivered_at"]:
             p["delivered_at"] = now
@@ -208,7 +210,7 @@ class ParcelLedger:
         if not isinstance(items, list):
             return
         for i, item in enumerate(items[:MAX_PARCELS]):
-            if not isinstance(item, dict) or not code(item.get("barcode")):
+            if not isinstance(item, Mapping) or not code(item.get("barcode")):
                 continue
             key = self._identity(item, now, i)
             self._update(key, item, now, from_sensor=True)

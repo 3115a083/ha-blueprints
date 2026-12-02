@@ -418,7 +418,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.services.async_register(DOMAIN, "telegram_callback", manager.callback)
     hass.services.async_register(DOMAIN, "link_parcels", manager.link)
     hass.services.async_register(DOMAIN, "mute", manager.mute)
-    hass.services.async_register(
-        DOMAIN, "unmute", lambda call: manager.mute(call, "unmute")
-    )
+
+    async def async_unmute(call: ServiceCall):
+        await manager.mute(call, "unmute")
+
+    hass.services.async_register(DOMAIN, "unmute", async_unmute)
     return True
