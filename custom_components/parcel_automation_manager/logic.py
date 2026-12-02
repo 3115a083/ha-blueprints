@@ -192,6 +192,9 @@ class ParcelLedger:
         if item.get("planned_from"):
             p["planned_from"] = clean(item["planned_from"], 80)
         status = status_override or item.get("status")
+        if status in ("delivered", "returning", "at_pickup_point"):
+            # A completed/pickup shipment has no pending delivery ETA.
+            p["planned_from"] = ""
         if status in STATUSES:
             # Sensor snapshots can lag a delivered event. Never regress the
             # terminal status or its delivery timestamp on that lagging data.
@@ -350,7 +353,8 @@ class ParcelLedger:
             who = p.get("sender", "") if not config.get("redact") else ""
             name = who or p.get("barcode") or "Parcel"
             muted = " [muted]" if self.is_muted(key, now) else ""
-            line = f"{mark}{p['carrier']}: {name} | {STATUS_LABELS.get(p['status'], p['status'])}{muted}"
+            carrier_list = " / ".join(p.get("carriers", [])[:2]) or p["carrier"]
+            line = f"{mark}{carrier_list}: {name} | {STATUS_LABELS.get(p['status'], p['status'])}{muted}"
             if len("\n".join(result)) + len(line) > 3700:
                 break
             result.append(line)

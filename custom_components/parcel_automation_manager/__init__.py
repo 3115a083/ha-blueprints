@@ -12,6 +12,7 @@ import logging
 import re
 import time
 from typing import Any
+from collections.abc import Mapping
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers.storage import Store
@@ -178,7 +179,7 @@ class Manager:
 
     @staticmethod
     def _message_id(response, chat_id):
-        if not isinstance(response, dict) or not isinstance(response.get("chats"), list):
+        if not isinstance(response, Mapping) or not isinstance(response.get("chats"), list):
             return None
         for item in response["chats"]:
             if isinstance(item, dict):

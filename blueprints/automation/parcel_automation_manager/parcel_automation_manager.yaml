@@ -422,6 +422,7 @@ actions:
               telegram_buttons: "{{ selected_buttons }}"
               telegram_allowed_user_ids: "{{ telegram_users }}"
               telegram_mode: "{{ selected_mode }}"
+              exclude_carriers: "{{ carriers_excluded }}"
               emojis: "{{ show_emojis }}"
               redact: "{{ private_mode }}"
               delivered_hours: "{{ delivered_hours }}"
