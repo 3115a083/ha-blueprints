@@ -1,5 +1,7 @@
-"""Real HA 2026.11 blueprint/schema and fake native/Telegram service tests."""
-import json
+"""Real Home Assistant 2026.11 tests for Parcel Automation Manager.
+
+All services and parcel data are simulated. No real Telegram or carrier needed.
+"""
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
@@ -13,18 +15,18 @@ from homeassistant.helpers import config_validation as cv, trigger as trigger_he
 from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.util.yaml import load_yaml
 
-from custom_components.parcel_automation_manager import async_setup, DOMAIN
-
 ROOT = Path(__file__).resolve().parents[1]
 PATH = ROOT / "blueprints/automation/parcel_automation_manager/parcel_automation_manager.yaml"
-INSTANCE = "automation.parcel_manager_test"
+SUMMARY = "input_text.parcel_manager_summary"
+DEDUP = "input_text.parcel_manager_last_event"
+MUTED = "input_text.parcel_manager_muted"
 
-def parcel(barcode="123", carrier="DHL", status="registered"):
+
+def parcel(code="TRACK123", carrier="DHL", status="registered"):
     return {
-        "barcode": barcode, "carrier": carrier, "status": status,
-        "sender": "Parcel shop",
+        "barcode": code, "carrier": carrier, "status": status, "sender": "Parcel Store",
         "planned_from": "2026-12-04T10:00:00+01:00",
-        "url": "https://example.com/parcel",
+        "url": "https://example.com/tracking",
     }
 
 
@@ -33,7 +35,10 @@ def expanded(**values):
                           schema=BLUEPRINT_SCHEMA)
     assert blueprint.validate() is None
     opts = BlueprintInputs(blueprint, {
-        "use_blueprint": {"path": "parcel_automation_manager.yaml", "input": values}
+        "use_blueprint": {
+            "path": "parcel_automation_manager.yaml",
+            "input": values,
+        }
     })
     opts.validate()
     return opts.async_substitute()
@@ -45,166 +50,202 @@ async def setup_test(tmp_path, **options):
     loader.async_setup(hass)
     await trigger_helper.async_setup(hass)
     calls = []
-    count = 100
+    counter = 700
+
     async def record(call):
-        nonlocal count
-        calls.append((call.domain, call.service, dict(call.data)))
+        nonlocal counter
+        data = dict(call.data)
+        calls.append((call.domain, call.service, data))
+        if (call.domain, call.service) == ("input_text", "set_value"):
+            target = call.data.get("entity_id", [])
+            if isinstance(target, str):
+                target = [target]
+            for entity_id in target:
+                hass.states.async_set(entity_id, str(data["value"]))
         if (call.domain, call.service) == ("telegram_bot", "send_message"):
-            count += 1
-            return {"chats": [{"chat_id": 12345, "message_id": count}]}
+            counter += 1
+            return {"chats": [{"chat_id": 12345, "message_id": counter}]}
         return None
 
     hass.services.async_register("notify", "send_message", record)
-    for service in ("send_message", "edit_message", "delete_message",
-                    "answer_callback_query"):
+    hass.services.async_register("input_text", "set_value", record)
+    for service in ("send_message", "edit_message"):
         hass.services.async_register(
             "telegram_bot", service, record,
             supports_response=(SupportsResponse.OPTIONAL
                                if service == "send_message" else SupportsResponse.NONE),
         )
-    await async_setup(hass, {})
-    configuration = expanded(**options)
-    actions = await async_validate_actions_config(
-        hass, cv.SCRIPT_SCHEMA([{"variables": configuration["variables"]},
-                                *configuration["actions"]])
-    )
-    script = Script(hass, actions, "Parcel manager test", "automation",
-                    script_mode="queued")
 
-    def stock(incoming=None, pickup=None, delivered=None):
-        for entity_id, items in (
+    hass.states.async_set("sensor.parcel_aggregator_incoming_parcels", "0", {"parcels": []})
+    hass.states.async_set("sensor.parcel_aggregator_awaiting_pickup", "0", {"parcels": []})
+    hass.states.async_set(SUMMARY, "")
+    hass.states.async_set(DEDUP, "")
+    hass.states.async_set(MUTED, "")
+
+    cfg = expanded(quiet_start="00:00:00", quiet_end="00:00:00", **options)
+    actions = await async_validate_actions_config(
+        hass, cv.SCRIPT_SCHEMA([{"variables": cfg["variables"]}, *cfg["actions"]]))
+    script = Script(hass, actions, "Parcel Manager", "automation", script_mode="queued")
+
+    def snapshot(incoming=None, pickup=None):
+        for eid, value in (
             ("sensor.parcel_aggregator_incoming_parcels", incoming),
             ("sensor.parcel_aggregator_awaiting_pickup", pickup),
-            ("sensor.parcel_aggregator_delivered_parcels", delivered),
         ):
-            hass.states.async_set(entity_id, str(len(items or [])),
-                                  {"parcels": items or []})
+            if value is not None:
+                hass.states.async_set(eid, str(len(value)), {"parcels": value})
 
-    async def run(kind, payload=None, callback=None):
-        trigger = {
-            "id": kind, "event": SimpleNamespace(data=payload or {}),
-            "to_state": SimpleNamespace(attributes=callback or {}),
-        }
+    async def run(kind, payload=None):
         await script.async_run({
-            "trigger": trigger,
-            "this": SimpleNamespace(entity_id=INSTANCE),
+            "trigger": {
+                "id": kind, "event": SimpleNamespace(data=payload or {})
+            },
+            "this": SimpleNamespace(entity_id="automation.parcel_manager_lite"),
         }, Context())
         await hass.async_block_till_done()
 
-    return hass, calls, stock, run
+    return hass, calls, snapshot, run
 
 
-def calls_for(calls, domain, service):
-    return [data for d, s, data in calls if (d, s) == (domain, service)]
+def service_calls(calls, domain, service):
+    return [d for a, b, d in calls if (a, b) == (domain, service)]
 
 
 @pytest.mark.asyncio
-async def test_blueprint_native_only_and_exact_carrier_duplicate(tmp_path):
-    hass, calls, stock, run = await setup_test(
-        tmp_path, native_notify_entities=["notify.phone"],
+async def test_native_only_no_telegram_and_selected_event_filter(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, native_enabled=True,
+        notify_entities=["notify.phone", "notify.tablet"],
         selected_events=["new", "delivered"],
     )
     try:
-        stock()
         await run("registered", parcel())
-        self_native = calls_for(calls, "notify", "send_message")
-        assert len(self_native) == 1
-        assert "Tracking: 123" in self_native[0]["message"]
-        assert not calls_for(calls, "telegram_bot", "send_message")
-        await run("registered", parcel(carrier="Amazon"))
-        assert len(calls_for(calls, "notify", "send_message")) == 1
+        native = service_calls(calls, "notify", "send_message")
+        assert len(native) == 1
+        assert native[0]["entity_id"] == ["notify.phone", "notify.tablet"]
+        assert "TRACK123" in native[0]["message"]
+        await run("status", parcel(status="in_transit") | {"new_status": "in_transit"})
+        assert len(service_calls(calls, "notify", "send_message")) == 1
         await run("delivered", parcel(status="delivered"))
-        assert len(calls_for(calls, "notify", "send_message")) == 2
+        assert len(service_calls(calls, "notify", "send_message")) == 2
+        assert not service_calls(calls, "telegram_bot", "send_message")
     finally:
         await hass.async_stop()
 
 
 @pytest.mark.asyncio
-async def test_telegram_individual_edits_and_mute_callback(tmp_path):
-    hass, calls, stock, run = await setup_test(
-        tmp_path, native_enabled=False,
-        telegram_enabled=True, telegram_chat_id=12345,
-        telegram_mode="individual",
-        selected_events=["new", "in_transit", "delivered"],
+async def test_consecutive_exact_code_dedup_never_hides_distinct_codes(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, notify_entities=["notify.phone"], last_event_helper=DEDUP,
+        selected_events=["new"],
     )
     try:
-        stock()
         await run("registered", parcel())
-        sent = calls_for(calls, "telegram_bot", "send_message")
-        assert len(sent) == 1
-        assert "Mute 24h" in str(sent[0]["inline_keyboard"])
-        await run("status", parcel(status="in_transit") | {"new_status": "in_transit"})
-        assert len(calls_for(calls, "telegram_bot", "send_message")) == 1
-        assert len(calls_for(calls, "telegram_bot", "edit_message")) == 1
-
-        key = hass.data[DOMAIN].ledger(INSTANCE).token("123")
-        await run("telegram_callback", callback={
-            "event_type": "telegram_callback", "chat_id": 12345,
-            "user_id": 55, "id": "test_cb_1", "data": f"/pam_24_{key}",
-        })
-        assert hass.data[DOMAIN].ledger(INSTANCE).is_muted("123")
-        assert len(calls_for(calls, "telegram_bot", "answer_callback_query")) == 1
-        await run("delivered", parcel(status="delivered"))
-        assert len(calls_for(calls, "telegram_bot", "send_message")) == 1
+        first = hass.states.get(DEDUP).state
+        assert len(first) < 100
+        assert "|" in first
+        await run("registered", parcel(carrier="Amazon", status="in_transit"))
+        assert len(service_calls(calls, "notify", "send_message")) == 1
+        await run("registered", parcel(code="TRACK456", carrier="Amazon"))
+        assert len(service_calls(calls, "notify", "send_message")) == 2
     finally:
         await hass.async_stop()
 
 
 @pytest.mark.asyncio
-async def test_summary_message_edited_without_duplicate_push(tmp_path):
-    hass, calls, stock, run = await setup_test(
-        tmp_path, native_enabled=False,
-        telegram_enabled=True, telegram_chat_id=12345,
-        telegram_mode="summary",
+async def test_manual_mute_and_no_emoji_or_sender(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, notify_entities=["notify.phone"], mute_helper=MUTED,
+        selected_events=["new"], use_emojis=False, private_notifications=True,
     )
     try:
-        stock()
+        hass.states.async_set(MUTED, " TRACK123, OTHER ")
         await run("registered", parcel())
-        assert len(calls_for(calls, "telegram_bot", "send_message")) == 1
-        first_id = hass.data[DOMAIN].ledger(INSTANCE).dashboard["12345"]["id"]
-        assert first_id == 101
-        await run("registered", parcel())
-        assert len(calls_for(calls, "telegram_bot", "send_message")) == 1
-        await run("status", parcel(status="in_transit") | {"new_status": "in_transit"})
-        edits = calls_for(calls, "telegram_bot", "edit_message")
+        assert not service_calls(calls, "notify", "send_message")
+        await run("registered", parcel(code="OTHER2"))
+        messages = service_calls(calls, "notify", "send_message")
+        assert len(messages) == 1
+        assert "📦" not in messages[0]["title"]
+        assert "Sender" not in messages[0]["message"]
+    finally:
+        await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_telegram_summary_is_saved_edited_and_hash_prevents_repeat(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, native_enabled=False, telegram_mode="summary",
+        telegram_chat_id=12345, summary_id_helper=SUMMARY,
+    )
+    try:
+        snapshot(incoming=[parcel()])
+        await run("snapshot")
+        sends = service_calls(calls, "telegram_bot", "send_message")
+        assert len(sends) == 1
+        saved = hass.states.get(SUMMARY).state
+        assert saved.startswith("701|")
+        await run("snapshot")
+        assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
+        assert not service_calls(calls, "telegram_bot", "edit_message")
+        snapshot(incoming=[parcel(status="out_for_delivery")])
+        await run("snapshot")
+        edits = service_calls(calls, "telegram_bot", "edit_message")
         assert len(edits) == 1
-        assert edits[0]["message_id"] == 101
+        assert edits[0]["message_id"] == 701
+        assert "out_for_delivery" in edits[0]["message"]
+        assert not service_calls(calls, "notify", "send_message")
     finally:
         await hass.async_stop()
 
 
 @pytest.mark.asyncio
-async def test_daily_digest_and_pickup_are_native_notification_targets(tmp_path):
-    hass, calls, stock, run = await setup_test(
-        tmp_path, native_notify_entities=["notify.phone", "notify.tablet"],
-        telegram_enabled=False, pickup_reminders_enabled=True,
+async def test_telegram_without_helper_creates_only_daily_fresh_summary(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, native_enabled=False, telegram_mode="summary",
+        telegram_chat_id=12345,
     )
     try:
-        stock(incoming=[parcel()], pickup=[
-            parcel(barcode="COLLECT", status="at_pickup_point")
-            | {"pickup_point": "ParcelShop"}
-        ])
+        snapshot(incoming=[parcel()])
+        await run("snapshot")
+        assert not service_calls(calls, "telegram_bot", "send_message")
         await run("digest")
-        await run("pickup")
-        messages = calls_for(calls, "notify", "send_message")
-        assert len(messages) == 2
-        assert messages[0]["entity_id"] == ["notify.phone", "notify.tablet"]
-        assert "ParcelShop" in messages[1]["message"]
+        assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
+        await run("snapshot")
+        assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
     finally:
         await hass.async_stop()
 
 
 @pytest.mark.asyncio
-async def test_restart_persistence_reopen_ledger_from_store(tmp_path):
-    hass, calls, stock, run = await setup_test(
-        tmp_path, native_notify_entities=["notify.phone"],
+async def test_empty_daily_summary_does_not_send_telegram_without_helper(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, native_enabled=False, telegram_mode="summary",
+        telegram_chat_id=12345,
     )
     try:
-        stock()
-        await run("registered", parcel())
-        record = hass.data[DOMAIN].ledger(INSTANCE).snapshot()
-        assert "123" in record["packages"]
-        assert "registered" in record["packages"]["123"]["seen"]
-        assert len(calls_for(calls, "notify", "send_message")) == 1
+        # A daily report must not create a new empty Telegram message.
+        await run("digest")
+        assert not service_calls(calls, "telegram_bot", "send_message")
+        snapshot(incoming=[parcel()])
+        await run("digest")
+        assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
+    finally:
+        await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_pickup_reminder_native_and_alert_telegram(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, notify_entities=["notify.phone"],
+        telegram_mode="individual", telegram_chat_id=12345,
+        pickup_enabled=True,
+    )
+    try:
+        snapshot(pickup=[parcel(status="at_pickup_point")])
+        await run("pickup")
+        assert len(service_calls(calls, "notify", "send_message")) == 1
+        assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
+        assert "pickup point" in service_calls(
+            calls, "notify", "send_message")[0]["message"]
     finally:
         await hass.async_stop()
