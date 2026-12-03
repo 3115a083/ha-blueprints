@@ -494,12 +494,33 @@ actions:
                  (trigger.id == 'pickup' and pickup_on) }}
         sequence:
           - variables:
-              report_items: >-
-                {{ state_attr(pickup, 'parcels') or [] if trigger.id == 'pickup'
-                   else (state_attr(incoming, 'parcels') or []) }}
+              report_text: >-
+                {% if trigger.id == 'pickup' %}
+                  {% set ns = namespace(lines=[]) %}
+                  {% set items = state_attr(pickup, 'parcels') or [] %}
+                  {% for p in items[:75] if p is mapping %}
+                    {% set cr = (p.get('carrier') or 'Unknown') | string %}
+                    {% set code = (p.get('barcode') or '') | string | trim | upper %}
+                    {% set mute_list = muted_codes.split(',') | map('trim') | list %}
+                    {% if p.get('status') == 'at_pickup_point' and
+                          cr | lower not in (excluded.lower().split(',') | map('trim') | list) and
+                          code not in mute_list and ns.lines | length < 20 %}
+                      {% set label = (code or 'Parcel') if redact else (p.get('sender') or code or 'Parcel') %}
+                      {% set where = p.get('pickup_point') or 'pickup point' %}
+                      {% set ns.lines = ns.lines +
+                          [cr[:40] ~ ': ' ~ (label | string | replace('\n',' '))[:90] ~
+                           ' (' ~ (where | string | replace('\n',' '))[:80] ~ ')'] %}
+                    {% endif %}
+                  {% endfor %}
+                  {{ (('📦 ' if emojis_on else '') ~ 'Parcels ready for pickup:' ~
+                       '\n' ~ ns.lines | join('\n')) if ns.lines else '' }}
+                {% else %}
+                  {{ summary_text if states(incoming) not in
+                     ['unknown', 'unavailable'] and state_attr(incoming, 'parcels') else '' }}
+                {% endif %}
           - if:
               - condition: template
-                value_template: "{{ report_items is sequence and report_items | length > 0 }}"
+                value_template: "{{ report_text | trim | length > 0 }}"
             then:
               - if:
                   - condition: template
@@ -511,16 +532,19 @@ actions:
                       title: >-
                         {{ ('📦 ' if emojis_on else '') ~
                            ('Pickup reminder' if trigger.id == 'pickup' else 'Daily parcel digest') }}
-                      message: "{{ summary_text }}"
+                      message: "{{ report_text }}"
               - if:
                   - condition: template
                     value_template: >-
-                      {{ tg_ready and tg_mode in ['individual', 'both'] }}
+                      {{ tg_ready and
+                         (tg_mode == 'individual' or
+                          (tg_mode == 'both' and (summary_helper_ready or trigger.id == 'pickup')) or
+                          (tg_mode == 'summary' and not summary_helper_ready and trigger.id == 'pickup')) }}
                 then:
                   - action: telegram_bot.send_message
                     data:
                       chat_id: "{{ tg_chat | int }}"
-                      message: "{{ summary_text }}"
+                      message: "{{ report_text }}"
                       parse_mode: plain_text
                       disable_notification: false
                   # Summary-only mode intentionally produces no separate

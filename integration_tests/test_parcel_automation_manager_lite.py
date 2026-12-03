@@ -228,7 +228,7 @@ async def test_pickup_reminder_native_and_alert_telegram(tmp_path):
         await run("pickup")
         assert len(service_calls(calls, "notify", "send_message")) == 1
         assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
-        assert "at_pickup_point" in service_calls(
+        assert "pickup point" in service_calls(
             calls, "notify", "send_message")[0]["message"]
     finally:
         await hass.async_stop()

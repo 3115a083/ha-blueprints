@@ -40,7 +40,7 @@ The default placeholder entity IDs do **not** create helpers. You can use the bl
 
 **Recommended configuration:** If you want one Telegram summary you can pin and update, create **only the Telegram summary helper**. The first summary is sent automatically when sensor data becomes available and then edited as content changes. Pin the message yourself in Telegram. The stored ID survives HA restarts. If someone deletes that message in Telegram, clear the helper value to generate a new one. Do not copy IDs between chats or automation instances.
 
-**Without a summary helper:** Telegram Summary mode sends a **fresh** overview at the daily digest time, rather than continuously editing a pinned message. It does not create one new message on every sensor update.
+**Without a summary helper:** Telegram Summary mode sends a **fresh** overview at the daily digest time, rather than continuously editing a pinned message. It does not create one new message on every sensor update. If pickup reminders are enabled, a separate pickup reminder is sent at its configured time.
 
 ### Mute one parcel with Home Assistant
 
