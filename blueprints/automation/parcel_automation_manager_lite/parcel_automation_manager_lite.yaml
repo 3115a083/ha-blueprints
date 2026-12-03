@@ -307,6 +307,12 @@ triggers:
   - trigger: state
     id: pickup_snapshot
     entity_id: !input pickup_sensor
+  - trigger: state
+    id: mute_changed
+    entity_id: !input mute_helper
+  - trigger: state
+    id: summary_helper_changed
+    entity_id: !input summary_id_helper
   - trigger: time
     id: digest
     at: !input digest_time
@@ -530,7 +536,8 @@ actions:
           - condition: template
             value_template: >-
               {{ tg_ready and tg_mode in ['summary', 'both'] and
-                 trigger.id in ['snapshot', 'pickup_snapshot', 'digest', 'startup'] and
+                 trigger.id in ['snapshot', 'pickup_snapshot', 'digest', 'startup',
+                                'mute_changed', 'summary_helper_changed'] and
                  states(incoming) not in ['unknown','unavailable'] and
                  (summary_helper_ready or trigger.id == 'digest') and
                  not summary_unchanged }}

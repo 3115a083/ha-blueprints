@@ -101,8 +101,8 @@ Home Assistant gets its own, independently selected notify entities. Avoid selec
 
 ## Import / update URL
 
-~~~text
+```text
 https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager_lite/parcel_automation_manager_lite.yaml
-~~~
+```
 
 Blueprints Updater can refresh the blueprint via the source_url. After updating, reload the automation. If your installation uses Blueprints Updater, use Developer Tools > Actions > blueprints_updater.reload to refresh its scan.
