@@ -11,6 +11,7 @@ A collection of reusable, configurable **Home Assistant blueprints** maintained 
 | **📺 TV Ambilight Sync** | Synchronize a retrofit light/switch with Android TV Remote using freely combined conditions and an optional timeout safeguard with an actionable notification. | [Setup and safeguards](blueprints/automation/tv_ambilight_sync/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftv_ambilight_sync%2Ftv_ambilight_sync.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/tv_ambilight_sync/tv_ambilight_sync.yaml` · [Copy URL](#copy-tv-ambilight-sync-url) |
 | **🚗 Garage Automation Manager** | Open from filtered calendar events, a weekly schedule, deliberate triggers or car approach; close automatically only after safety checks, with mobile extensions. | [Setup and safety](blueprints/automation/garage_automation_manager/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgarage_automation_manager%2Fgarage_automation_manager.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/garage_automation_manager/garage_automation_manager.yaml` · [Copy URL](#copy-garage-automation-manager-url) |
 | **📦 Parcel Automation Manager** | One unified automation for Parcel Aggregator; native HA and Telegram notification channels, safe exact-barcode dedup, per-parcel mute, editable overview and daily/pickup reports. Requires a local companion. | [Setup and requirements](blueprints/automation/parcel_automation_manager/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparcel_automation_manager%2Fparcel_automation_manager.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager/parcel_automation_manager.yaml` · [Copy URL](#copy-parcel-automation-manager-url) |
+| **📦 Parcel Automation Manager Lite** | Standalone Parcel Aggregator notifications with native HA and Telegram, event filters, daily summaries and optional editable Telegram overview using standard Text helpers. No custom component. | [Setup and limitations](blueprints/automation/parcel_automation_manager_lite/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparcel_automation_manager_lite%2Fparcel_automation_manager_lite.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager_lite/parcel_automation_manager_lite.yaml` · [Copy URL](#copy-parcel-automation-manager-lite-url) |
 | **💡 Multi-Zone Motion Lights** | Control any number of motion-lit rooms in one automation. Each zone has its own light targets, lux/sun conditions and off timer; adjacent-room occupancy can keep its lights on and add an exit grace period. | [Setup and behavior](blueprints/automation/multi_zone_motion_lights/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmulti_zone_motion_lights%2Fmulti_zone_motion_lights.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/multi_zone_motion_lights/multi_zone_motion_lights.yaml` · [Copy URL](#copy-multi-zone-motion-lights-url) |
 | **🏠 Area Occupancy Manager** | Detect occupied/vacant areas using people, devices, and optional sensors. Run configurable actions, with guest/sleep protections and independent timed routines. | [Setup and examples](blueprints/automation/occupancy/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Foccupancy%2Farea_occupancy_manager.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/occupancy/area_occupancy_manager.yaml` · [Copy URL](#copy-area-occupancy-manager-url) |
 | **🌅 Sunrise Alarm / Light Wake-Up** | Start lights a configurable time before a phone alarm. Linear, ramp-up or instant brightening, with optional start, completion and alarm-time actions. | [Setup and examples](blueprints/automation/alarm_light/README.md) | [Import blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Falarm_light%2Falarm_light.yaml) | `https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/alarm_light/alarm_light.yaml` · [Copy URL](#copy-sunrise-alarm-light-wake-up-url) |
@@ -109,6 +110,12 @@ https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/forgot
 https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager/parcel_automation_manager.yaml
 ```
 
+### Copy Parcel Automation Manager Lite URL
+
+```text
+https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager_lite/parcel_automation_manager_lite.yaml
+```
+
 ## How to install a blueprint
 
 1. Choose a blueprint from the catalog and open its **Documentation** for prerequisites and configuration.
@@ -158,6 +165,10 @@ blueprints/
       CHANGELOG.md
     parcel_automation_manager/
       parcel_automation_manager.yaml
+      README.md
+      CHANGELOG.md
+    parcel_automation_manager_lite/
+      parcel_automation_manager_lite.yaml
       README.md
       CHANGELOG.md
     multi_zone_motion_lights/
