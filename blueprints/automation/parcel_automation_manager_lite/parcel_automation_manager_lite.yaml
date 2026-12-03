@@ -357,7 +357,8 @@ actions:
            (muted_codes.split(',') | map('trim') | list) }}
       event_signature: >-
         {{ (barcode ~ '|' ~ option ~ '|' ~
-             ((parcel.get('new_planned_from') or '') if trigger.id == 'eta' else status_name)) | md5 }}
+             ((parcel.get('new_planned_from') or '') if trigger.id == 'eta' else
+              'registered' if trigger.id == 'registered' else status_name)) | md5 }}
       dedup_record: >-
         {{ states(last_helper) if states(last_helper) not in
            ['unknown', 'unavailable', 'none'] else '' }}
@@ -463,10 +464,12 @@ actions:
                 value_template: "{{ native_on and native_targets | count > 0 }}"
             then:
               - action: notify.send_message
+                target:
+                  entity_id: !input notify_entities
                 data:
-                  entity_id: "{{ native_targets }}"
                   title: "{{ event_title }}"
                   message: "{{ event_message }}"
+                continue_on_error: true
           - if:
               - condition: template
                 value_template: "{{ tg_ready and tg_mode in ['individual', 'both'] }}"
@@ -504,7 +507,7 @@ actions:
                     {% set mute_list = muted_codes.split(',') | map('trim') | list %}
                     {% if p.get('status') == 'at_pickup_point' and
                           cr | lower not in (excluded.lower().split(',') | map('trim') | list) and
-                          code not in mute_list and ns.lines | length < 20 %}
+                          (not code or code not in mute_list) and ns.lines | length < 20 %}
                       {% set label = (code or 'Parcel') if redact else (p.get('sender') or code or 'Parcel') %}
                       {% set where = p.get('pickup_point') or 'pickup point' %}
                       {% set ns.lines = ns.lines +
@@ -527,12 +530,14 @@ actions:
                     value_template: "{{ native_on and native_targets | count > 0 }}"
                 then:
                   - action: notify.send_message
+                    target:
+                      entity_id: !input notify_entities
                     data:
-                      entity_id: "{{ native_targets }}"
                       title: >-
                         {{ ('📦 ' if emojis_on else '') ~
                            ('Pickup reminder' if trigger.id == 'pickup' else 'Daily parcel digest') }}
                       message: "{{ report_text }}"
+                    continue_on_error: true
               - if:
                   - condition: template
                     value_template: >-
@@ -563,7 +568,10 @@ actions:
                  trigger.id in ['snapshot', 'pickup_snapshot', 'digest', 'startup',
                                 'mute_changed', 'summary_helper_changed'] and
                  states(incoming) not in ['unknown','unavailable'] and
-                 (summary_helper_ready or trigger.id == 'digest') and
+                 (summary_helper_ready or
+                  (trigger.id == 'digest' and
+                   ((state_attr(incoming, 'parcels') or []) | length > 0 or
+                    (state_attr(pickup, 'parcels') or []) | length > 0))) and
                  not summary_unchanged }}
         sequence:
           - choose:

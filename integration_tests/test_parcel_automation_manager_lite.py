@@ -144,7 +144,7 @@ async def test_consecutive_exact_code_dedup_never_hides_distinct_codes(tmp_path)
         first = hass.states.get(DEDUP).state
         assert len(first) < 100
         assert "|" in first
-        await run("registered", parcel(carrier="Amazon"))
+        await run("registered", parcel(carrier="Amazon", status="in_transit"))
         assert len(service_calls(calls, "notify", "send_message")) == 1
         await run("registered", parcel(code="TRACK456", carrier="Amazon"))
         assert len(service_calls(calls, "notify", "send_message")) == 2
@@ -211,6 +211,23 @@ async def test_telegram_without_helper_creates_only_daily_fresh_summary(tmp_path
         await run("digest")
         assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
         await run("snapshot")
+        assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
+    finally:
+        await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_empty_daily_summary_does_not_send_telegram_without_helper(tmp_path):
+    hass, calls, snapshot, run = await setup_test(
+        tmp_path, native_enabled=False, telegram_mode="summary",
+        telegram_chat_id=12345,
+    )
+    try:
+        # A daily report must not create a new empty Telegram message.
+        await run("digest")
+        assert not service_calls(calls, "telegram_bot", "send_message")
+        snapshot(incoming=[parcel()])
+        await run("digest")
         assert len(service_calls(calls, "telegram_bot", "send_message")) == 1
     finally:
         await hass.async_stop()

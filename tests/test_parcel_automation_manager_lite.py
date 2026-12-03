@@ -71,6 +71,24 @@ class ParcelLiteTests(unittest.TestCase):
             self.inputs["notify_entities"]["selector"]["entity"]["filter"],
             [{"domain": "notify"}])
 
+    def test_native_notify_service_uses_real_ha_target(self):
+        def walk(value):
+            if isinstance(value, dict):
+                if value.get("action") == "notify.send_message":
+                    yield value
+                for nested in value.values():
+                    yield from walk(nested)
+            elif isinstance(value, list):
+                for nested in value:
+                    yield from walk(nested)
+
+        send_actions = list(walk(self.blueprint["actions"]))
+        self.assertEqual(len(send_actions), 2)
+        for action in send_actions:
+            self.assertEqual(action["target"]["entity_id"], "!input notify_entities")
+            self.assertNotIn("entity_id", action["data"])
+            self.assertTrue(action["continue_on_error"])
+
     def test_canonical_event_types_and_delivered_independent(self):
         triggers = self.blueprint["triggers"]
         events = {x["event_type"] for x in triggers if x["trigger"] == "event"}
