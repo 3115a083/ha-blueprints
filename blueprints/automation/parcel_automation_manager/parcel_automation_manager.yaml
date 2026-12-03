@@ -1,81 +1,59 @@
 blueprint:
-  name: "📦 Parcel Automation Manager | Home Assistant & Telegram"
+  name: "📦 Parcel Automation Manager"
   author: "3115a083"
   domain: automation
   homeassistant:
     min_version: "2026.11.0"
   source_url: https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager/parcel_automation_manager.yaml
   description: >-
-    One event-driven automation for Parcel Aggregator, with independently
-    selectable native Home Assistant notify entities and Telegram.
-    Optional Telegram individual messages can be edited or deleted after
-    delivery; a single editable overview can be pinned manually.
-    Choose events, emoji style, daily digest, pickup reminders, carrier
-    filters and quiet hours. Mute one parcel via Telegram buttons or HA
-    service. Exact barcode deduplication never silently guesses that two
-    different shipments are one parcel. Persistent per-parcel state
-    requires the accompanying Parcel Automation Manager custom integration
-    from this repository. Install and configure it BEFORE importing this
-    blueprint, as described in README.md. No network service other than
-    your configured notification providers is added by the companion.
+    Standalone Parcel Aggregator blueprint. No custom component, Python files,
+    or configuration.yaml changes required. Independently enable native
+    Home Assistant notify entities and Telegram. Choose parcel events,
+    filter carrier and ETA updates, configure privacy/emoji/quiet hours,
+    daily digests and pickup reminders. Optional standard Text helpers
+    enable one editable and manually pinnable Telegram overview, lightweight
+    consecutive-event deduplication, and manual per-parcel muting.
+    Unlike the full manager this version has no automatically editable
+    per-parcel Telegram messages, per-package delete, interactive mute
+    buttons or durable multi-parcel cross-carrier alias matching.
   input:
-    source_section:
-      name: "📦 01 | Parcel Aggregator sources"
-      icon: mdi:package-variant
+    sources:
+      name: "📦 01 | Parcel Aggregator"
       input:
         incoming_sensor:
-          name: "Incoming parcels sensor"
+          name: "Incoming parcels"
           default: sensor.parcel_aggregator_incoming_parcels
           selector:
             entity:
               filter:
                 - domain: sensor
         pickup_sensor:
-          name: "Awaiting pickup sensor"
+          name: "Parcels waiting for pickup"
           default: sensor.parcel_aggregator_awaiting_pickup
           selector:
             entity:
               filter:
                 - domain: sensor
-        delivered_sensor:
-          name: "Delivered parcels sensor"
-          default: sensor.parcel_aggregator_delivered_parcels
-          selector:
-            entity:
-              filter:
-                - domain: sensor
-        exclude_carriers:
-          name: "Optional carrier exclusions, comma-separated"
-          description: >-
-            Case-insensitive display carrier names. Example: DHL, DPD.
-            Empty means every provider. Exclusions affect notifications
-            and overview display; stored events remain available for
-            deduplication.
+        carrier_exclusions:
+          name: "Exclude carriers (comma-separated, optional)"
           default: ""
           selector:
             text: {}
-        permission_conditions:
-          name: "Optional shared notification conditions"
+        notification_conditions:
+          name: "Additional notification conditions (optional)"
           description: >-
-            Native HA conditions with AND/OR groups. These apply to
-            event and scheduled message processing, but Telegram mute
-            buttons work even when these conditions are false.
-            Conditions prevent ALL notification channels for that run.
+            Any HA conditions, including AND/OR groups. Applies to
+            event notifications, daily reports and Telegram overview
+            updates. Leave empty to allow all.
           default: []
           selector:
             condition: {}
-    event_section:
-      name: "🔔 02 | Notification events"
-      icon: mdi:bell-outline
+    events_section:
+      name: "🔔 02 | Event notifications"
       collapsed: true
       input:
         selected_events:
-          name: "Notify me about these parcel events"
-          description: >-
-            Events not chosen still update the overview and local
-            bookkeeping, but do not generate individual alerts.
-            The 'Delivered' event is separate from status_changed
-            in Parcel Aggregator.
+          name: "Notify me about"
           default:
             - new
             - out_for_delivery
@@ -89,34 +67,30 @@ blueprint:
               options:
                 - label: "New parcel registered"
                   value: new
-                - label: "Label created / registered status"
+                - label: "Registered / label created"
                   value: registered
                 - label: "In transit"
                   value: in_transit
                 - label: "Out for delivery"
                   value: out_for_delivery
-                - label: "Ready at pickup point"
+                - label: "Ready for pickup"
                   value: at_pickup_point
                 - label: "Delivered"
                   value: delivered
-                - label: "Return to sender"
+                - label: "Returning"
                   value: returning
                 - label: "Delivery problem"
                   value: problem
                 - label: "Unknown carrier status"
                   value: unknown
-                - label: "Delivery window changed"
+                - label: "Delivery ETA changed"
                   value: eta_changed
                 - label: "Outgoing parcel status changed"
                   value: outgoing_status
-                - label: "Outgoing / return parcel delivered"
+                - label: "Outgoing parcel delivered"
                   value: outgoing_delivered
-        eta_min_change_minutes:
-          name: "Ignore delivery window shifts smaller than (minutes)"
-          description: >-
-            Default 30 minutes. First known ETA is always eligible
-            when the ETA event is enabled. Carrier live countdown
-            updates under the threshold do not alert.
+        eta_min_change:
+          name: "Minimum ETA shift to notify (minutes)"
           default: 30
           selector:
             number:
@@ -125,63 +99,80 @@ blueprint:
               step: 5
               mode: box
               unit_of_measurement: min
-        dedup_hours:
-          name: "Suppress repeated identical updates for (hours)"
+        last_event_helper:
+          name: "Optional Text helper for consecutive-event deduplication"
           description: >-
-            Exact tracking barcode and event/status fingerprint only.
-            The same barcode from two carriers is treated as one parcel.
-            Distinct codes are never merged without explicit user action
-            through the companion service, avoiding missed shipments.
+            An existing input_text helper with length 100 or more.
+            Stores only the last notified event fingerprint and timestamp.
+            Avoids duplicate immediate Amazon/DHL events with identical
+            barcodes, but cannot deduplicate a longer history of parcels.
+            Leave the placeholder if not needed.
+          default: input_text.parcel_manager_last_event_placeholder
+          selector:
+            entity:
+              filter:
+                - domain: input_text
+        duplicate_window:
+          name: "Consecutive duplicate suppression (hours)"
           default: 24
           selector:
             number:
               min: 1
-              max: 720
+              max: 168
               step: 1
               mode: box
               unit_of_measurement: h
-    native_section:
-      name: "🏠 03 | Native Home Assistant notifications"
-      icon: mdi:home-assistant
+        mute_helper:
+          name: "Optional Text helper for muted tracking numbers"
+          description: >-
+            Type exact barcodes separated by commas in the selected Text
+            helper. Muted shipments remain in the Telegram overview.
+            Maximum helper state length is 255 characters. This works
+            without Telegram callback buttons.
+          default: input_text.parcel_manager_muted_placeholder
+          selector:
+            entity:
+              filter:
+                - domain: input_text
+    native_channel:
+      name: "🏠 03 | Native Home Assistant channel"
       collapsed: true
       input:
         native_enabled:
-          name: "Enable native Home Assistant notifications"
+          name: "Enable native HA notifications"
           default: true
           selector:
             boolean: {}
-        native_notify_entities:
-          name: "Native notification recipients"
-          description: >-
-            Choose one or more notify entities. Home Assistant will
-            call notify.send_message on these targets. Without targets
-            native notifications remain silent. Do not select the same
-            Telegram chat here and below unless duplicates are wanted.
+        notify_entities:
+          name: "Home Assistant notification recipients"
+          description: "Select one or more notify entities. Empty disables native sending."
           default: []
           selector:
             entity:
-              multiple: true
               filter:
                 - domain: notify
-    telegram_section:
-      name: "✈️ 04 | Telegram notifications"
-      icon: mdi:send
+              multiple: true
+    telegram_channel:
+      name: "✈️ 04 | Telegram channel"
       collapsed: true
       input:
-        telegram_enabled:
-          name: "Enable Telegram bot notifications"
-          description: >-
-            Requires Telegram bot integration and an allowed chat.
-            No Telegram action is called when disabled.
-          default: false
+        telegram_mode:
+          name: "Telegram notification mode"
+          default: disabled
           selector:
-            boolean: {}
+            select:
+              options:
+                - label: "Disabled"
+                  value: disabled
+                - label: "Separate notifications for selected events"
+                  value: individual
+                - label: "Parcel overview, optionally editable and pinnable"
+                  value: summary
+                - label: "Separate alerts and editable parcel overview"
+                  value: both
         telegram_chat_id:
-          name: "Allowed Telegram chat ID"
-          description: >-
-            The numeric ID of an explicitly allowed chat.
-            0 disables Telegram sending even when enabled.
-            The bot must have access to this chat.
+          name: "Telegram chat ID"
+          description: "Numeric chat ID allowed in the Telegram bot integration."
           default: 0
           selector:
             number:
@@ -189,138 +180,80 @@ blueprint:
               max: 1000000000000000
               step: 1
               mode: box
-        telegram_mode:
-          name: "Telegram presentation"
+        summary_id_helper:
+          name: "Optional Text helper for Telegram overview message ID"
           description: >-
-            Individual: one editable message per tracked package.
-            Summary: one continually edited overview, which you can
-            pin yourself. Both: summary plus selected individual alerts.
-          default: summary
-          selector:
-            select:
-              options:
-                - label: "One editable pinned-style overview"
-                  value: summary
-                - label: "One editable message per parcel"
-                  value: individual
-                - label: "Overview AND important individual messages"
-                  value: both
-        telegram_callback_event_entity:
-          name: "Optional Telegram bot update EVENT entity"
-          description: >-
-            Select your Telegram bot's event entity so inline Mute
-            and Unmute buttons work. Polling or Webhooks Telegram
-            platform required, not Broadcast. Leave placeholder
-            only when interactive buttons are disabled.
-          default: event.parcel_manager_bot_placeholder
+            Create a Text helper with max length at least 100. Stores
+            message_id and content hash, survives HA restart. Telegram
+            Summary/Both will edit the same message whenever selected
+            parcel sensors change. Pin it manually in Telegram.
+            Without this helper a fresh overview is sent at the daily
+            digest time only. If you delete the pinned message, clear
+            the helper's value to create a new one.
+          default: input_text.parcel_manager_summary_placeholder
           selector:
             entity:
               filter:
-                - domain: event
-        telegram_buttons:
-          name: "Show Mute 24h / Until delivered / Forever / Unmute buttons"
-          description: >-
-            Individual messages only; callbacks use the bot event
-            entity above. Validate chat ID and optionally user IDs.
-          default: true
-          selector:
-            boolean: {}
-        telegram_allowed_user_ids:
-          name: "Optional Telegram callback user IDs, comma-separated"
-          description: >-
-            If blank, anyone permitted to interact in the selected
-            chat can mute a parcel. For groups, enter allowed
-            numeric Telegram user IDs to restrict button actions.
-          default: ""
-          selector:
-            text: {}
-        telegram_delete_completed:
-          name: "Delete individual Telegram messages after delivery"
-          description: >-
-            Telegram normally allows deletion only for messages
-            younger than 48 hours. Older messages cannot always be
-            deleted and will be updated when possible. This
-            option never deletes the pinned summary message.
-          default: false
-          selector:
-            boolean: {}
-        overview_delivered_hours:
-          name: "Keep delivered parcels in overview (hours)"
-          default: 24
-          selector:
-            number:
-              min: 0
-              max: 168
-              step: 1
-              mode: box
-              unit_of_measurement: h
-        overview_max_parcels:
-          name: "Maximum parcels shown in Telegram overview"
-          default: 25
+                - domain: input_text
+        summary_max_parcels:
+          name: "Maximum active parcels in the Telegram overview"
+          default: 20
           selector:
             number:
               min: 1
-              max: 60
+              max: 30
               step: 1
               mode: box
-    digest_section:
-      name: "🗓️ 05 | Daily reports and pickup reminders"
-      icon: mdi:calendar-clock
+    scheduling:
+      name: "🗓️ 05 | Scheduled notifications"
       collapsed: true
       input:
-        daily_digest_enabled:
-          name: "Send a daily summary"
+        digest_enabled:
+          name: "Send daily digest when parcels exist"
           default: true
           selector:
             boolean: {}
-        daily_digest_time:
-          name: "Daily summary time"
+        digest_time:
+          name: "Daily digest time"
           default: "08:00:00"
           selector:
             time: {}
-        pickup_reminders_enabled:
-          name: "Send daily reminder for parcels waiting at pickup points"
+        pickup_enabled:
+          name: "Remind about uncollected parcels daily"
           default: false
           selector:
             boolean: {}
-        pickup_reminder_time:
+        pickup_time:
           name: "Pickup reminder time"
           default: "18:00:00"
           selector:
             time: {}
-    presentation_section:
-      name: "⚙️ 06 | Style, privacy and quiet hours"
-      icon: mdi:tune
+    presentation:
+      name: "⚙️ 06 | Style and quiet hours"
       collapsed: true
       input:
-        emojis:
-          name: "Use emojis in all messages"
+        use_emojis:
+          name: "Show emojis"
           default: true
           selector:
             boolean: {}
-        redact_details:
-          name: "Hide sender and parcel contents in notifications"
-          description: >-
-            For shared chats, lock screens and other public targets.
-            Tracking code and carrier remain visible.
+        private_notifications:
+          name: "Hide sender and contents"
           default: false
           selector:
             boolean: {}
         quiet_start:
-          name: "Optional quiet-hours start"
-          description: >-
-            If start and end are equal, quiet hours are disabled.
-            Suppresses individual alerts, not silent Telegram
-            summary edits. Scheduled reports remain scheduled.
+          name: "Quiet hours start"
+          description: "Equal start/end disables quiet hours."
           default: "22:00:00"
           selector:
             time: {}
         quiet_end:
-          name: "Optional quiet-hours end"
+          name: "Quiet hours end"
           default: "07:00:00"
           selector:
             time: {}
-        urgent_bypass:
+        urgent_override:
           name: "Allow delivery problems through quiet hours"
           default: true
           selector:
@@ -329,29 +262,25 @@ blueprint:
 variables:
   incoming: !input incoming_sensor
   pickup: !input pickup_sensor
-  delivered: !input delivered_sensor
-  event_list: !input selected_events
-  notify_entities: !input native_notify_entities
-  selected_native_enabled: !input native_enabled
-  selected_telegram_enabled: !input telegram_enabled
-  telegram_id: !input telegram_chat_id
-  selected_mode: !input telegram_mode
-  callback_entity: !input telegram_callback_event_entity
-  selected_buttons: !input telegram_buttons
-  telegram_users: !input telegram_allowed_user_ids
-  delete_completed: !input telegram_delete_completed
-  max_overview: !input overview_max_parcels
-  delivered_hours: !input overview_delivered_hours
-  carriers_excluded: !input exclude_carriers
-  eta_threshold: !input eta_min_change_minutes
-  dedup_window: !input dedup_hours
-  digest_on: !input daily_digest_enabled
-  pickup_on: !input pickup_reminders_enabled
-  show_emojis: !input emojis
-  private_mode: !input redact_details
+  excluded: !input carrier_exclusions
+  selected: !input selected_events
+  min_eta_minutes: !input eta_min_change
+  duplicate_hours: !input duplicate_window
+  last_helper: !input last_event_helper
+  muted_helper: !input mute_helper
+  native_on: !input native_enabled
+  native_targets: !input notify_entities
+  tg_mode: !input telegram_mode
+  tg_chat: !input telegram_chat_id
+  tg_helper: !input summary_id_helper
+  max_parcels: !input summary_max_parcels
+  digest_on: !input digest_enabled
+  pickup_on: !input pickup_enabled
+  emojis_on: !input use_emojis
+  redact: !input private_notifications
   quiet_from: !input quiet_start
-  quiet_to: !input quiet_end
-  urgent_through: !input urgent_bypass
+  quiet_until: !input quiet_end
+  urgent_on: !input urgent_override
 
 triggers:
   - trigger: event
@@ -373,99 +302,322 @@ triggers:
     id: outgoing_delivered
     event_type: parcel_aggregator_outgoing_parcel_delivered
   - trigger: state
-    id: reconcile
+    id: snapshot
     entity_id: !input incoming_sensor
   - trigger: state
-    id: reconcile_pickup
+    id: pickup_snapshot
     entity_id: !input pickup_sensor
   - trigger: state
-    id: reconcile_delivered
-    entity_id: !input delivered_sensor
+    id: mute_changed
+    entity_id: !input mute_helper
+  - trigger: state
+    id: summary_helper_changed
+    entity_id: !input summary_id_helper
   - trigger: time
     id: digest
-    at: !input daily_digest_time
-    enabled: !input daily_digest_enabled
+    at: !input digest_time
+    enabled: !input digest_enabled
   - trigger: time
     id: pickup
-    at: !input pickup_reminder_time
-    enabled: !input pickup_reminders_enabled
-  - trigger: state
-    id: telegram_callback
-    entity_id: !input telegram_callback_event_entity
-    enabled: !input telegram_enabled
+    at: !input pickup_time
+    enabled: !input pickup_enabled
   - trigger: homeassistant
     id: startup
     event: start
 
 conditions:
-  - condition: or
-    conditions:
-      - condition: template
-        value_template: "{{ trigger.id == 'telegram_callback' }}"
-      - condition: and
-        conditions: !input permission_conditions
+  - condition: and
+    conditions: !input notification_conditions
 
 actions:
+  - variables:
+      is_parcel_event: "{{ trigger.id in ['registered', 'status', 'delivered', 'eta', 'outgoing_status', 'outgoing_delivered'] }}"
+      parcel: >-
+        {{ trigger.event.data if trigger.id in
+           ['registered', 'status', 'delivered', 'eta', 'outgoing_status', 'outgoing_delivered'] else {} }}
+  - variables:
+      barcode: "{{ (parcel.get('barcode') or '') | string | trim | upper }}"
+      carrier: "{{ (parcel.get('carrier') or 'Unknown carrier') | string | trim }}"
+      status_name: >-
+        {{ 'delivered' if trigger.id in ['delivered', 'outgoing_delivered']
+           else parcel.get('new_status', parcel.get('status', 'unknown')) }}
+      option: >-
+        {{ 'new' if trigger.id == 'registered' else
+           'eta_changed' if trigger.id == 'eta' else
+           'delivered' if trigger.id == 'delivered' else
+           'outgoing_delivered' if trigger.id == 'outgoing_delivered' else
+           'outgoing_status' if trigger.id == 'outgoing_status' else
+           parcel.get('new_status', parcel.get('status', 'unknown')) if trigger.id == 'status' else '' }}
+      muted_codes: >-
+        {{ (states(muted_helper) if states(muted_helper) not in
+           ['unknown', 'unavailable', 'none'] else '') | upper }}
+  - variables:
+      is_muted: >-
+        {{ barcode | length > 0 and barcode in
+           (muted_codes.split(',') | map('trim') | list) }}
+      event_signature: >-
+        {{ (barcode ~ '|' ~ option ~ '|' ~
+             ((parcel.get('new_planned_from') or '') if trigger.id == 'eta' else
+              'registered' if trigger.id == 'registered' else status_name)) | md5 }}
+      dedup_record: >-
+        {{ states(last_helper) if states(last_helper) not in
+           ['unknown', 'unavailable', 'none'] else '' }}
+      last_ready: "{{ last_helper.startswith('input_text.') and states(last_helper) not in ['unknown', 'unavailable'] }}"
+      tg_ready: "{{ tg_chat | int(0) != 0 and tg_mode != 'disabled' }}"
+      summary_helper_ready: "{{ tg_helper.startswith('input_text.') and states(tg_helper) not in ['unknown', 'unavailable'] }}"
+      carrier_accepted: >-
+        {{ carrier | lower not in (excluded.lower().split(',') | map('trim') | reject('eq', '') | list) }}
+      eta_accepted: >-
+        {% if trigger.id != 'eta' %}
+          true
+        {% else %}
+          {% set old = as_datetime(parcel.get('old_planned_from'), none) %}
+          {% set new = as_datetime(parcel.get('new_planned_from'), none) %}
+          {{ new is not none and (old is none or
+             ((as_timestamp(new) - as_timestamp(old)) | abs >= min_eta_minutes | float(30) * 60)) }}
+        {% endif %}
+      quiet_now: >-
+        {% set t = now().strftime('%H:%M:%S') %}
+        {{ quiet_from != quiet_until and
+           (quiet_from <= t < quiet_until if quiet_from < quiet_until
+            else (t >= quiet_from or t < quiet_until)) }}
+  - variables:
+      duplicate_now: >-
+        {{ barcode | length > 0 and last_ready and
+           dedup_record.startswith(event_signature ~ '|') and
+           ((as_timestamp(now()) | int(0)) -
+            (dedup_record.split('|')[-1] | int(0))) < duplicate_hours | int(24) * 3600 }}
+      event_title: >-
+        {% set labels = {
+          'new': 'New parcel', 'registered': 'Label registered',
+          'in_transit': 'In transit', 'out_for_delivery': 'Out for delivery',
+          'at_pickup_point': 'Ready for pickup', 'delivered': 'Delivered',
+          'returning': 'Returning', 'problem': 'Delivery problem',
+          'unknown': 'Status unknown', 'eta_changed': 'Delivery time updated',
+          'outgoing_status': 'Outgoing parcel updated',
+          'outgoing_delivered': 'Outgoing parcel delivered'
+        } %}
+        {{ ('📦 ' if emojis_on else '') ~ labels.get(option, 'Parcel update') }}
+      event_message: >-
+        Carrier: {{ carrier | replace('\n', ' ') | truncate(70) }}
+        {% if not redact and parcel.get('sender') %}
+        Sender: {{ parcel.get('sender') | string | replace('\n', ' ') | truncate(100) }}
+        {% endif %}
+        {% if not redact and parcel.get('contents') %}
+        Contents: {{ parcel.get('contents') | string | replace('\n', ' ') | truncate(120) }}
+        {% endif %}
+        Tracking: {{ barcode or 'Not supplied' }}
+        {% if parcel.get('pickup_point') and status_name == 'at_pickup_point' %}
+        Pickup point: {{ parcel.get('pickup_point') | string | replace('\n', ' ') | truncate(100) }}
+        {% endif %}
+        {% if parcel.get('new_planned_from') or parcel.get('planned_from') %}
+        Expected: {{ parcel.get('new_planned_from') or parcel.get('planned_from') }}
+        {% endif %}
+        {% if parcel.get('url') and (parcel.get('url') | string).startswith(('https://','http://')) %}
+        Tracking link: {{ parcel.get('url') | string | truncate(250) }}
+        {% endif %}
+      summary_text: >-
+        {% set ns = namespace(rows=[], keys=[]) %}
+        {% set incoming_items = state_attr(incoming, 'parcels') or [] %}
+        {% set pickup_items = state_attr(pickup, 'parcels') or [] %}
+        {% set items = (incoming_items if incoming_items is sequence and incoming_items is not string else []) +
+                       (pickup_items if pickup_items is sequence and pickup_items is not string else []) %}
+        {% for p in items[:150] if p is mapping %}
+          {% set code = (p.get('barcode') or '') | string | trim | upper %}
+          {% set cr = (p.get('carrier') or 'Unknown') | string | trim %}
+          {% set state = p.get('status') or 'unknown' %}
+          {% if state != 'delivered' and cr | lower not in (excluded.lower().split(',') | map('trim') | list) and
+                (not code or code not in ns.keys) and ns.rows | length < max_parcels | int(20) %}
+            {% set person = '' if redact else (p.get('sender') or '') %}
+            {% set label = person or code or 'Parcel' %}
+            {% set muted = code and code in (muted_codes.split(',') | map('trim') | list) %}
+            {% set prefix = '📦 ' if emojis_on else '' %}
+            {% set line = prefix ~ cr[:40] ~ ': ' ~ (label | string | replace('\n',' '))[:90] ~
+                (' [' ~ code[:50] ~ ']' if person and code else '') ~
+                ' | ' ~ state ~ (' [muted]' if muted else '') %}
+            {% set ns.rows = ns.rows + [line] %}
+            {% if code %}{% set ns.keys = ns.keys + [code] %}{% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ ('📦 ' if emojis_on else '') ~ 'Parcel overview (' ~ ns.rows | length ~ ')' ~
+           '\n' ~ (ns.rows | join('\n') if ns.rows else 'No active parcels.') }}
+  - variables:
+      summary_hash: "{{ summary_text | md5 }}"
+      summary_saved: "{{ states(tg_helper) if summary_helper_ready else '' }}"
+      summary_message_id: "{{ (summary_saved.split('|')[0] | int(0)) if summary_helper_ready else 0 }}"
+      summary_unchanged: >-
+        {{ summary_helper_ready and summary_saved.split('|') | length == 2 and
+           summary_saved.split('|')[1] == summary_hash }}
   - choose:
-      - conditions:
+      - alias: "Selected parcel event to native and/or Telegram"
+        conditions:
           - condition: template
-            value_template: "{{ trigger.id == 'telegram_callback' }}"
+            value_template: >-
+              {{ is_parcel_event and option in selected and carrier_accepted and
+                 not is_muted and eta_accepted and not duplicate_now and
+                 (not quiet_now or (option == 'problem' and urgent_on)) and
+                 ((native_on and native_targets | count > 0) or
+                  (tg_ready and tg_mode in ['individual', 'both'])) }}
         sequence:
-          - action: parcel_automation_manager.telegram_callback
-            data:
-              instance: "{{ this.entity_id }}"
-              telegram_enabled: "{{ selected_telegram_enabled }}"
-              telegram_chat_id: "{{ telegram_id }}"
-              telegram_buttons: "{{ selected_buttons }}"
-              telegram_allowed_user_ids: "{{ telegram_users }}"
-              telegram_mode: "{{ selected_mode }}"
-              exclude_carriers: "{{ carriers_excluded }}"
-              emojis: "{{ show_emojis }}"
-              redact: "{{ private_mode }}"
-              delivered_hours: "{{ delivered_hours }}"
-              max_overview: "{{ max_overview }}"
-              callback_json: >-
-                {{ trigger.to_state.attributes | to_json
-                   if trigger.to_state is not none else '{}' }}
-      - conditions:
+          - if:
+              - condition: template
+                value_template: "{{ native_on and native_targets | count > 0 }}"
+            then:
+              - action: notify.send_message
+                target:
+                  entity_id: !input notify_entities
+                data:
+                  title: "{{ event_title }}"
+                  message: "{{ event_message }}"
+                continue_on_error: true
+          - if:
+              - condition: template
+                value_template: "{{ tg_ready and tg_mode in ['individual', 'both'] }}"
+            then:
+              - action: telegram_bot.send_message
+                data:
+                  chat_id: "{{ tg_chat | int }}"
+                  message: "{{ event_title ~ '\n' ~ event_message }}"
+                  parse_mode: plain_text
+                  disable_web_page_preview: true
+          - if:
+              - condition: template
+                value_template: "{{ last_ready and barcode | length > 0 }}"
+            then:
+              - action: input_text.set_value
+                target:
+                  entity_id: "{{ last_helper }}"
+                data:
+                  value: "{{ event_signature ~ '|' ~ as_timestamp(now()) | int(0) }}"
+      - alias: "Daily summary or pickup reminder"
+        conditions:
           - condition: template
-            value_template: "{{ trigger.id != 'telegram_callback' }}"
+            value_template: >-
+              {{ (trigger.id == 'digest' and digest_on) or
+                 (trigger.id == 'pickup' and pickup_on) }}
         sequence:
-          - action: parcel_automation_manager.process
-            data:
-              instance: "{{ this.entity_id }}"
-              kind: >-
-                {{ 'reconcile' if trigger.id in
-                    ['reconcile_pickup', 'reconcile_delivered', 'startup']
-                    else trigger.id }}
-              parcel_json: >-
-                {{ trigger.event.data | to_json
-                   if trigger.id in
-                   ['registered', 'status', 'delivered', 'eta',
-                    'outgoing_status', 'outgoing_delivered'] else '{}' }}
-              incoming_sensor: "{{ incoming }}"
-              pickup_sensor: "{{ pickup }}"
-              delivered_sensor: "{{ delivered }}"
-              events: "{{ event_list | to_json }}"
-              native_enabled: "{{ selected_native_enabled }}"
-              notify_targets: "{{ notify_entities | to_json }}"
-              telegram_enabled: "{{ selected_telegram_enabled }}"
-              telegram_chat_id: "{{ telegram_id }}"
-              telegram_mode: "{{ selected_mode }}"
-              telegram_buttons: "{{ selected_buttons }}"
-              telegram_delete_completed: "{{ delete_completed }}"
-              emojis: "{{ show_emojis }}"
-              redact: "{{ private_mode }}"
-              dedup_hours: "{{ dedup_window }}"
-              eta_change_minutes: "{{ eta_threshold }}"
-              exclude_carriers: "{{ carriers_excluded }}"
-              quiet_start: "{{ quiet_from }}"
-              quiet_end: "{{ quiet_to }}"
-              urgent_bypass: "{{ urgent_through }}"
-              delivered_hours: "{{ delivered_hours }}"
-              max_overview: "{{ max_overview }}"
-              digest_enabled: "{{ digest_on }}"
-              pickup_enabled: "{{ pickup_on }}"
+          - variables:
+              report_text: >-
+                {% if trigger.id == 'pickup' %}
+                  {% set ns = namespace(lines=[]) %}
+                  {% set items = state_attr(pickup, 'parcels') or [] %}
+                  {% for p in items[:75] if p is mapping %}
+                    {% set cr = (p.get('carrier') or 'Unknown') | string %}
+                    {% set code = (p.get('barcode') or '') | string | trim | upper %}
+                    {% set mute_list = muted_codes.split(',') | map('trim') | list %}
+                    {% if p.get('status') == 'at_pickup_point' and
+                          cr | lower not in (excluded.lower().split(',') | map('trim') | list) and
+                          (not code or code not in mute_list) and ns.lines | length < 20 %}
+                      {% set label = (code or 'Parcel') if redact else (p.get('sender') or code or 'Parcel') %}
+                      {% set where = p.get('pickup_point') or 'pickup point' %}
+                      {% set ns.lines = ns.lines +
+                          [cr[:40] ~ ': ' ~ (label | string | replace('\n',' '))[:90] ~
+                           ' (' ~ (where | string | replace('\n',' '))[:80] ~ ')'] %}
+                    {% endif %}
+                  {% endfor %}
+                  {{ (('📦 ' if emojis_on else '') ~ 'Parcels ready for pickup:' ~
+                       '\n' ~ ns.lines | join('\n')) if ns.lines else '' }}
+                {% else %}
+                  {{ summary_text if states(incoming) not in
+                     ['unknown', 'unavailable'] and state_attr(incoming, 'parcels') else '' }}
+                {% endif %}
+          - if:
+              - condition: template
+                value_template: "{{ report_text | trim | length > 0 }}"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ native_on and native_targets | count > 0 }}"
+                then:
+                  - action: notify.send_message
+                    target:
+                      entity_id: !input notify_entities
+                    data:
+                      title: >-
+                        {{ ('📦 ' if emojis_on else '') ~
+                           ('Pickup reminder' if trigger.id == 'pickup' else 'Daily parcel digest') }}
+                      message: "{{ report_text }}"
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ tg_ready and
+                         (tg_mode == 'individual' or
+                          (tg_mode == 'both' and (summary_helper_ready or trigger.id == 'pickup')) or
+                          (tg_mode == 'summary' and not summary_helper_ready and trigger.id == 'pickup')) }}
+                then:
+                  - action: telegram_bot.send_message
+                    data:
+                      chat_id: "{{ tg_chat | int }}"
+                      message: "{{ report_text }}"
+                      parse_mode: plain_text
+                      disable_notification: false
+                  # Summary-only mode intentionally produces no separate
+                  # daily Telegram alert when an editable helper is set.
+      - alias: "No new event alert"
+        conditions:
+          - condition: template
+            value_template: "{{ true }}"
+        sequence: []
+  - choose:
+      - alias: "Update editable Telegram overview when parcel sensors change"
+        conditions:
+          - condition: template
+            value_template: >-
+              {{ tg_ready and tg_mode in ['summary', 'both'] and
+                 trigger.id in ['snapshot', 'pickup_snapshot', 'digest', 'startup',
+                                'mute_changed', 'summary_helper_changed'] and
+                 states(incoming) not in ['unknown','unavailable'] and
+                 (summary_helper_ready or
+                  (trigger.id == 'digest' and
+                   ((state_attr(incoming, 'parcels') or []) | length > 0 or
+                    (state_attr(pickup, 'parcels') or []) | length > 0))) and
+                 not summary_unchanged }}
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ summary_helper_ready and summary_message_id | int(0) > 0 }}"
+                sequence:
+                  - action: telegram_bot.edit_message
+                    data:
+                      chat_id: "{{ tg_chat | int }}"
+                      message_id: "{{ summary_message_id | int }}"
+                      message: "{{ summary_text }}"
+                      parse_mode: plain_text
+                  - action: input_text.set_value
+                    target:
+                      entity_id: "{{ tg_helper }}"
+                    data:
+                      value: "{{ summary_message_id ~ '|' ~ summary_hash }}"
+              - conditions:
+                  - condition: template
+                    value_template: "{{ not summary_helper_ready or summary_message_id | int(0) <= 0 }}"
+                sequence:
+                  - action: telegram_bot.send_message
+                    data:
+                      chat_id: "{{ tg_chat | int }}"
+                      message: "{{ summary_text }}"
+                      parse_mode: plain_text
+                      disable_web_page_preview: true
+                      disable_notification: true
+                    response_variable: telegram_summary_response
+                  - if:
+                      - condition: template
+                        value_template: >-
+                          {{ summary_helper_ready and
+                             telegram_summary_response is defined and
+                             telegram_summary_response is mapping and
+                             telegram_summary_response.get('chats', []) | length > 0 and
+                             telegram_summary_response.chats[0].get('message_id', 0) | int(0) > 0 and
+                             telegram_summary_response.chats[0].get('chat_id', 0) | int(0) == tg_chat | int(0) }}
+                    then:
+                      - action: input_text.set_value
+                        target:
+                          entity_id: "{{ tg_helper }}"
+                        data:
+                          value: >-
+                            {{ (telegram_summary_response.chats[0].message_id | int) ~ '|' ~ summary_hash }}
 mode: queued
-max: 40
+max: 25
 max_exceeded: warning

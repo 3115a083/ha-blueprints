@@ -1,161 +1,108 @@
 # Parcel Automation Manager
 
-One automation for all [Parcel Aggregator](https://ha-parcel-integrations.github.io/automations/) delivery events, daily summaries and pickup reminders. Native Home Assistant notify entities and Telegram are **separately enabled**. Both may be used simultaneously.
+**One Home Assistant automation blueprint, no custom component.** The Parcel Automation Manager uses the [Parcel Aggregator](https://ha-parcel-integrations.github.io/automations/) event contract and built-in Home Assistant actions. It replaces the former custom-component-based version. Neither Python code nor configuration.yaml changes are required.
 
-- [Automation blueprint](parcel_automation_manager.yaml)
-- [Import into Home Assistant](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparcel_automation_manager%2Fparcel_automation_manager.yaml)
-- **Minimum tested Home Assistant:** 2026.11.0
-- **Required companion component:** custom_components/parcel_automation_manager
-- **Required source:** Parcel Aggregator and your installed carriers.
+The advanced companion-based implementation was retired. Editing individual Telegram parcel messages, deleting them automatically and inline callback mute buttons are intentionally not included. The optional helper-backed Telegram overview remains editable.
 
-## Why this has a companion component
+## Import
 
-Native blueprints are ideal for event routing and GUI selectors, but cannot reliably persist hundreds of package identities, dedup fingerprints, mute rules and Telegram message IDs in the standard Text helper (255-character limit). A lightweight **local** companion stores state in Home Assistant's standard versioned Store. It does not query any delivery carriers or transmit data to an external server itself. Notifications use only your installed native notify or Telegram bot integrations.
+[Import the standalone blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparcel_automation_manager%2Fparcel_automation_manager.yaml)
 
-**The blueprint alone will not work until the companion is installed and loaded.**
+Requirements: Home Assistant 2026.11.0 or newer; Parcel Aggregator; native notify entities and/or the official Telegram bot integration if you enable those channels. **No configuration.yaml edits, no custom integration, and no restart** are necessary to install this blueprint.
 
-## Installation
+You may enable native HA notifications without Telegram, Telegram without native HA, or both. Select recipients explicitly.
 
-1. Install Parcel Aggregator and carrier integrations. Confirm its combined sensors and parcel events are available.
-2. Copy the complete custom_components/parcel_automation_manager directory from this repository into **config/custom_components/parcel_automation_manager/**. Preserve __init__.py, logic.py, manifest.json and services.yaml.
-3. Add the following to configuration.yaml:
+## Features
 
-   ~~~yaml
-   parcel_automation_manager:
-   ~~~
+- Select exactly which events produce individual notifications: registered, in transit, out for delivery, at pickup point, delivered, returning, problems, ETA changed, outgoing status and outgoing delivered.
+- Independently enable **native Home Assistant notify entities** and **Telegram**.
+- Optional emojis, optional sender/contents redaction, carrier exclusions and arbitrary AND/OR notification conditions.
+- Quiet hours (default 22:00 to 07:00), with optional urgent delivery problem bypass.
+- ETA noise suppression by minimum window shift (default 30 minutes).
+- Daily digest (08:00 by default) and pickup reminder (18:00 by default), each independently switchable.
+- Telegram message modes: off, individual new alerts, overview, or both.
+- Optional standard Text helpers for an editable Telegram overview, one-event deduplication and manually muted tracking numbers.
+- All texts, helpers and notification actions operate within HA. No new external service is introduced.
 
-4. **Restart Home Assistant.** In Developer Tools > Actions, confirm that parcel_automation_manager.process, parcel_automation_manager.mute and parcel_automation_manager.link_parcels exist. If not, inspect the HA logs.
-5. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F3115a083%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fparcel_automation_manager%2Fparcel_automation_manager.yaml) and create **one automation** per household.
+## Optional standard Text helpers
 
-On updates, copy the changed companion folder and restart HA. Reimport or update the blueprint separately and reload the automation. Standard blueprint import does not install companion components automatically.
+Use **Settings > Devices & services > Helpers > Create helper > Text**.
 
-## Native Home Assistant notifications
+The following helpers are **optional**. If created, set the **maximum length to at least 100**, without an initial value so HA restores its last state. Assign each created helper to its matching Blueprint input.
 
-Enable **Native Home Assistant notifications** and select one or more notify entities. The companion calls notify.send_message with a title and body. Home Assistant notification entities, including supported mobile-app targets, can be selected. **You do not need Telegram** for native-only use.
+| Helper | Example ID | Function |
+| --- | --- | --- |
+| Telegram summary message state | input_text.parcel_manager_summary | Stores the Telegram message ID and a content hash. Enables editing **one** dashboard message. |
+| Last event fingerprint | input_text.parcel_manager_last_event | Stores the last notified event fingerprint and a timestamp. Prevents immediate duplicates of that same event. |
+| Muted barcodes | input_text.parcel_manager_muted | Stores a comma-separated list of tracking codes. Manually editable in HA; mutes individual alerts. |
 
-Generic notify entities do not expose Telegram inline mute buttons. Mute or unmute via the Home Assistant Actions interface as described below.
+The default placeholder entity IDs do **not** create helpers. You can use the blueprint with **zero** helpers.
 
-## Telegram notifications
+**Recommended configuration:** If you want one Telegram summary you can pin and update, create **only the Telegram summary helper**. The first summary is sent automatically when sensor data becomes available and then edited as content changes. Pin the message yourself in Telegram. The stored ID survives HA restarts. If someone deletes that message in Telegram, clear the helper value to generate a new one. Do not copy IDs between chats or automation instances.
 
-Configure the official [Home Assistant Telegram bot](https://www.home-assistant.io/integrations/telegram_bot/), allowlist your chat, enter its numeric chat ID and enable the Telegram channel in the blueprint. Telegram is **OFF** by default.
+**Without a summary helper:** Telegram Summary mode sends a **fresh** overview at the daily digest time, rather than continuously editing a pinned message. It does not create one new message on every sensor update. If pickup reminders are enabled, a separate pickup reminder is sent at its configured time.
 
-| Mode | Behavior |
-| --- | --- |
-| **Summary** (default) | One continually edited overview message per chat. Pin this message manually in Telegram. |
-| **Individual** | One editable Telegram message per parcel; selected subsequent changes update it. |
-| **Both** | The continually updated summary, plus selected individual parcel event messages. |
+### Mute one parcel with Home Assistant
 
-Individual messages optionally include **Mute 24h**, **Mute to delivery** and **Mute permanently**. Muted shipments remain in the summary, marked [muted]. Unmute becomes available when the parcel is muted. The preference is shared with native HA alerts: muting one parcel suppresses new individual notifications through **both** channels.
+If you create the muted-barcodes Text helper, enter for example:
 
-For inline buttons, configure the Telegram bot with **Polling** or **Webhooks**, not Broadcast, and select the Telegram bot's update event entity under **Telegram bot update EVENT entity**. If allowed user IDs are specified, only those accounts may apply mute preferences. With no user IDs, everyone able to interact with the authorized chat can mute.
-
-Telegram sends, edits, deletions and callback acknowledgments use the official Home Assistant Telegram bot actions. The send response provides the message ID for later updates.
-
-**Delete after delivery:** Optional in Individual/Both. Telegram normally permits deleting ordinary messages only during the first **48 hours** after sending. Deletion is best effort, and older messages may remain. The pinned summary is never automatically deleted.
-
-If you also select your Telegram notify entity as a native recipient and enable Telegram for the same chat, you will receive duplicate deliveries. Keep the two target lists separate unless you explicitly want that.
-
-## Select events
-
-Choose any combination of: new parcel, registered, in transit, out for delivery, at pickup point, delivered, returning, problem, unknown status, ETA changed, outgoing status and outgoing delivered.
-
-The blueprint uses Parcel Aggregator's canonical event families:
-
-- parcel_aggregator_parcel_registered
-- parcel_aggregator_parcel_status_changed
-- parcel_aggregator_parcel_delivered
-- parcel_aggregator_parcel_delivery_time_changed
-- parcel_aggregator_outgoing_parcel_status_changed
-- parcel_aggregator_outgoing_parcel_delivered
-
-The final delivered transition has its **own delivered event**, not an additional status_changed event. Delivery-window changes are filtered by a configurable minimum difference (default 30 minutes), avoiding rolling-ETA alert floods.
-
-An event not selected for notifications still updates the overview and local bookkeeping. Optional carrier exclusions filter messages and the overview. **Shared notification conditions** in section 01, when configured, gate processing of the affected event or report entirely; Telegram mute/unmute buttons remain available even while these conditions are false. Leave these conditions empty to keep the overview and dedup ledger continuously reconciled.
-
-## Daily summary and pickup reminder
-
-Choose the local times (defaults 08:00 and 18:00) and enable each function separately. The manager reads the standardized parcels attributes of the selected incoming, awaiting-pickup and delivered sensors. It sends a native summary only when relevant parcels are present. Telegram Individual/Both mode may additionally send the report, while Summary mode updates the editable overview without creating a second report message.
-
-The overview is reconciled on parcel-sensor changes, so it remains up to date if a specific event was missed.
-
-## Dedupe: Amazon and DHL
-
-**Identical barcode:** The same tracking code (case-insensitive, trimmed) from Amazon and DHL is one parcel. Its carrier list is merged; identical registration/status updates within the configured dedup window do not trigger duplicate alerts.
-
-**Different barcodes:** Even with matching sender, contents and ETA, two shipments stay separate. Amazon orders may contain two real packages. Ambiguous automatic fuzzy matching can hide a delivery. Never automatically hide these.
-
-If you know two codes refer to **one** physical parcel, explicitly link them with Developer Tools > Actions:
-
-~~~yaml
-action: parcel_automation_manager.link_parcels
-data:
-  instance: automation.parcel_automation_manager
-  primary_barcode: AMAZON123
-  alias_barcode: DHL456
+~~~text
+DHL12345678, AMAZON98765
 ~~~
 
-Replace the instance entity ID and codes. Manual links survive restarts. Do not link unrelated shipments. No automatic fuzzy matching is performed.
+Both native HA and Telegram **individual alerts** for those exact codes will be suppressed. The parcel remains listed in the overview and is marked "[muted]". Remove the tracking code from the helper to resume alerts.
 
-Events with no tracking number cannot be safely matched. Such events are treated conservatively; the system never assumes two uncertain packages are identical.
+Text helpers have a **255-character maximum value**. This option is intended for a short mute list. There are **no interactive Telegram mute buttons** in the standalone version.
 
-## Mute and unmute without Telegram
+### Lightweight deduplication
 
-Home Assistant offers the same parcel mute preferences using its Actions panel:
+The source integration already combines parcels from different carriers in its aggregated sensors. **The standalone blueprint does not automatically merge different tracking codes**. It additionally supports a limited consecutive-event filter through the optional Text helper:
 
-~~~yaml
-action: parcel_automation_manager.mute
-data:
-  instance: automation.parcel_automation_manager
-  barcode: DHL456
-  mode: 24h
-~~~
+- Same normalized barcode + same event/status (or ETA), repeated within the configured number of hours: suppressed when it is the **last notified event**.
+- Different barcode: never suppressed simply because the sender or delivery date matches.
+- Two events interleaved by other parcels: not comprehensively deduplicated.
 
-Valid mute modes are **24h**, **until_delivered**, and **forever**. The second clears when the parcel is delivered, allowing its final event if selected. Forever remains until explicitly reversed.
+A comprehensive per-package ledger is not practical or reliable inside one standard Home Assistant Text helper. Prefer an occasional duplicate notification to hiding a real parcel.
 
-~~~yaml
-action: parcel_automation_manager.unmute
-data:
-  instance: automation.parcel_automation_manager
-  barcode: DHL456
-~~~
+## Telegram modes
 
-Muted parcels remain shown in the pinned-style overview as [muted].
+| Mode | With summary helper | Without summary helper |
+| --- | --- | --- |
+| Disabled | No Telegram messages | No Telegram messages |
+| Individual | New alert message for each selected event | Same |
+| Summary | Same single editable message, manually pinnable | A fresh daily overview |
+| Both | Individual event messages and one editable overview | Individual events and a fresh daily overview |
 
-## Emoji, privacy and quiet hours
+Use the official Telegram bot integration and allowlist the chat ID. The blueprint sends with the bot's send_message action and uses edit_message only if a real message ID was saved. It uses plain text formatting to prevent untrusted sender names from breaking Telegram markup.
 
-- **Emojis:** ON by default. OFF produces plain text in both channels.
-- **Hide sender and contents:** OFF by default. Turn it ON for shared chats or public lock screens. Tracking code and carrier remain visible.
-- **Quiet hours:** Default 22:00 to 07:00, with midnight crossing supported. Equal start and end disables the quiet window. The Telegram overview can still be edited silently. Problem alerts may optionally bypass quiet hours. Scheduled reports remain on their chosen schedules.
-- **Overview:** Completed shipments are retained for 24 hours by default (configurable 0–168 hours); message length and displayed package count are capped.
+Home Assistant gets its own, independently selected notify entities. Avoid selecting a Telegram chat as a native recipient and enabling the Telegram bot for that **same** chat unless you explicitly want two messages.
 
-## Reliability and limitations
+## Design choices and known limitations
 
-- All package state, dedup fingerprints, mute preferences and Telegram IDs are stored locally through the HA storage API, not edited directly in the .storage folder. Backup contents are sensitive because package sender and contents may be included.
-- Event-driven Parcel Aggregator updates require no high-frequency polling. Daily jobs run once per day; sensor changes reconcile the overview.
-- Use one automation per household. Multiple instances have separate dedup and mute history and could notify about the same shipment.
-- Providers may be offline, and service delivery is best effort. Failure is logged without endless retries.
-- Different Amazon and DHL barcodes require **manual verified linking** to avoid suppressing real packages.
-- Telegram message deletion is API-limited; if a message was manually deleted, later edits may fail.
-- Native notify entities do not automatically provide Telegram mute buttons. Use the HA mute/unmute actions instead.
-- No arbitrary service names or webhooks are executed from untrusted parcel data.
-- Tests use fake entities and notification providers. Actual delivery, carrier events, Telegram permissions and bot callbacks must be verified on your HA instance.
+- Individual Telegram messages are **not edited or automatically deleted**. Those operations need reliable per-parcel message-ID bookkeeping. This blueprint only edits its **single** overview.
+- No Telegram inline keyboards or automatic per-parcel mute/unmute buttons.
+- No durable cross-carrier alias matching or multi-parcel event dedup history.
+- Package-level mute is **manual** via a standard Home Assistant Text helper and has a 255-character capacity.
+- A missed provider event cannot be guaranteed to yield an individual alert. The overview reads current Parcel Aggregator incoming/pickup sensor attributes and updates independently on changes.
+- If the message-ID helper refers to a deleted or inaccessible Telegram message, the edit will fail. **Clear the helper** and retrigger the incoming sensor or restart the automation to create another overview.
+- One helper is intended for **one** automation and one Telegram chat. Do not share it between separate automations.
+- The Telegram API and notification providers can be unavailable. No indefinite retry loop is used.
+- The overview lists **active parcels** and deduplicates entries with identical non-empty barcode within the incoming/pickup sensor snapshots; it does not preserve delivery history.
+- The daily digest and pickup reminders are based on current sensor attributes and are not an event archive.
+- **Migration:** If you previously used the old custom-component-based automation, stop or delete that automation before creating this one to avoid duplicate alerts. Remove the retired `custom_components/parcel_automation_manager/` folder and the `parcel_automation_manager:` integration entry from your own `configuration.yaml`, then restart Home Assistant. The repository no longer ships that integration. The imported blueprint alone cannot remove files from your HA installation.
 
-## Manual test checklist
+## Example scenarios
 
-1. Native-only: enable just HA native and choose a notify entity. Confirm Telegram actions are not called.
-2. Telegram-only: verify a summary is sent once and edited thereafter. Pin it manually.
-3. Individual Telegram: verify subsequent status updates edit a message and mute buttons work with the selected event entity and authorized chat.
-4. Trigger the same barcode via Amazon and DHL. One new-parcel alert should be sent.
-5. Create two distinct tracking codes for the same sender and delivery date. Both should remain visible.
-6. Verify quiet hours, event selection, emoji toggle, privacy, ETA threshold and pickup reminders.
-7. Restart Home Assistant: confirm message IDs, mute states and previous dedup history remain.
-8. Test deleting a Telegram message younger than 48 hours and a message older than 48 hours.
-9. Verify lagging sensor snapshots do not regress a delivered package to in-transit.
+**Native-only:** Keep "Enable native HA notifications" on; choose your notify entities; leave Telegram disabled and all helpers at their defaults. Notifications and a daily digest work immediately.
 
-## Update URL
+**Telegram pinned summary:** Set Telegram to Summary; set your allowed Telegram chat ID and select the optional Text helper. Enable or disable native HA independently. The summary is automatically sent and then edited. Pin it manually in Telegram.
+
+**Both channels with parcel mute:** Set Telegram to Both, choose native notify entities and a Telegram chat, create a muted-barcodes helper and enter tracking numbers for shipments you want to quiet. Muted shipments remain in the pinned-style overview.
+
+## Import / update URL
 
 ```text
 https://github.com/3115a083/ha-blueprints/blob/main/blueprints/automation/parcel_automation_manager/parcel_automation_manager.yaml
 ```
 
-After merging, import the blueprint from the URL above. Later, reimport/update and reload the automation. Blueprints Updater users can refresh with blueprints_updater.reload; it does not install the companion.
+Blueprints Updater can refresh the blueprint via the source_url. After updating, reload the automation. If your installation uses Blueprints Updater, use Developer Tools > Actions > blueprints_updater.reload to refresh its scan.
