@@ -52,6 +52,8 @@ async def make_runner(tmp_path, zones, *, bath_state="off", lux="10"):
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     hass.states.async_set("binary_sensor.hall_motion", "on")
     hass.states.async_set("binary_sensor.bath_motion", bath_state)

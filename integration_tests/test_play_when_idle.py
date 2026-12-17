@@ -40,6 +40,8 @@ async def env(tmp_path, *, living_state="idle", kitchen_state="idle",
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     calls = []
     for entity, state in ((LIVING, living_state), (KITCHEN, kitchen_state)):

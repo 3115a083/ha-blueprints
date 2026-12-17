@@ -28,6 +28,8 @@ async def environment(tmp_path, entries=None, **inputs):
     hass=HomeAssistant(str(tmp_path))
     hass.config_entries=ConfigEntries(hass,{})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     dr.async_setup(hass)
     await dr.async_load(hass)
     await er.async_load(hass)

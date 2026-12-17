@@ -56,6 +56,8 @@ async def test_expanded_unlock_actions_validate_with_real_ha(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     try:
         config = substitute()
@@ -73,6 +75,8 @@ async def test_one_event_can_execute_safe_action_once(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     seen = []
 
@@ -107,6 +111,8 @@ async def test_second_input_advances_only_once(tmp_path):
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     seen = []
 
@@ -147,6 +153,8 @@ async def hardened_environment(tmp_path, **inputs):
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     calls = []
     hass.states.async_set('input_number.failures', '0', {'min': 0, 'max': 100, 'step': 1})
