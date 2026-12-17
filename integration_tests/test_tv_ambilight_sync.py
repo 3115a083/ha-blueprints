@@ -39,6 +39,8 @@ async def build(tmp_path, **extra):
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    # HA 2026.12+ registry loading waits for initialized config entries.
+    await hass.config_entries.async_initialize()
     await trigger_helper.async_setup(hass)
     calls = []
 
