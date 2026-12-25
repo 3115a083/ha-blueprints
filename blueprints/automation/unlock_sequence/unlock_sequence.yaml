@@ -467,7 +467,7 @@ actions:
       - condition: template
         value_template: >-
           {{ _protect and states(_count_helper) | int(0) >= _maximum_failures | int(1)
-             and as_timestamp(states(_lock_helper), default=0) <= as_timestamp(now()) }}
+             and (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=0), true)) <= as_timestamp(now()) }}
     then:
       - action: input_number.set_value
         target:
@@ -495,9 +495,9 @@ actions:
     if:
       - condition: template
         value_template: >-
-          {{ (_protect and as_timestamp(states(_lock_helper), default=0) > as_timestamp(now()))
+          {{ (_protect and (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=0), true)) > as_timestamp(now()))
              or (_cooldown_seconds | int(0) > 0
-             and as_timestamp(states(_cooldown_helper), default=0) > as_timestamp(now())) }}
+             and (state_attr(_cooldown_helper, 'timestamp') | default(as_timestamp(states(_cooldown_helper), default=0), true)) > as_timestamp(now())) }}
     then:
       - stop: "Unlock Sequence: lockout or success cooldown active."
   - alias: "Check start authorization"
@@ -593,7 +593,7 @@ actions:
                                         _window_expired: >-
                                           {{ _window_mode == 'fixed' and
                                              (states(_count_helper) | int(0) == 0 or
-                                              as_timestamp(now()) - as_timestamp(states(_window_helper), default=0)
+                                              as_timestamp(now()) - (state_attr(_window_helper, 'timestamp') | default(as_timestamp(states(_window_helper), default=0), true))
                                               >= _window_seconds | float(900)) }}
                                         _next_failure_count: >-
                                           {{ 1 if _window_expired else states(_count_helper) | int(0) + 1 }}
@@ -620,7 +620,7 @@ actions:
                                       value_template: >-
                                         {{ states(_count_helper) | int(-1) == _next_failure_count | int
                                            and (_next_failure_count | int < _maximum_failures | int(1)
-                                                or as_timestamp(states(_lock_helper), default=0) > as_timestamp(now())) }}
+                                                or (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=0), true)) > as_timestamp(now())) }}
                                     - choose:
                                         - conditions: "{{ _next_failure_count | int >= _maximum_failures | int(1) }}"
                                           sequence: !input lock_started_actions
@@ -632,7 +632,7 @@ actions:
                                   value_template: >-
                                     {{ _restart_allowed and (_helpers_valid | bool(false))
                                        and (not _protect or (states(_count_helper) | int(0) < _maximum_failures | int(1)
-                                         and as_timestamp(states(_lock_helper), default=0) <= as_timestamp(now()))) }}
+                                         and (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=0), true)) <= as_timestamp(now()))) }}
                                 - condition: and
                                   conditions: !input start_conditions
                               then:
@@ -659,7 +659,7 @@ actions:
                   _window_expired: >-
                     {{ _window_mode == 'fixed' and
                        (states(_count_helper) | int(0) == 0 or
-                        as_timestamp(now()) - as_timestamp(states(_window_helper), default=0)
+                        as_timestamp(now()) - (state_attr(_window_helper, 'timestamp') | default(as_timestamp(states(_window_helper), default=0), true))
                         >= _window_seconds | float(900)) }}
                   _next_failure_count: >-
                     {{ 1 if _window_expired else states(_count_helper) | int(0) + 1 }}
@@ -686,7 +686,7 @@ actions:
                 value_template: >-
                   {{ states(_count_helper) | int(-1) == _next_failure_count | int
                      and (_next_failure_count | int < _maximum_failures | int(1)
-                          or as_timestamp(states(_lock_helper), default=0) > as_timestamp(now())) }}
+                          or (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=0), true)) > as_timestamp(now())) }}
               - choose:
                   - conditions: "{{ _next_failure_count | int >= _maximum_failures | int(1) }}"
                     sequence: !input lock_started_actions
@@ -709,8 +709,8 @@ actions:
       - stop: "Unlock Sequence: protection storage invalid; failing closed."
   - condition: template
     value_template: >-
-      {{ (not _protect or as_timestamp(states(_lock_helper), default=none) <= as_timestamp(now()))
-         and (_cooldown_seconds | int(0) == 0 or as_timestamp(states(_cooldown_helper), default=none) <= as_timestamp(now())) }}
+      {{ (not _protect or (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=none), true)) <= as_timestamp(now()))
+         and (_cooldown_seconds | int(0) == 0 or (state_attr(_cooldown_helper, 'timestamp') | default(as_timestamp(states(_cooldown_helper), default=none), true)) <= as_timestamp(now())) }}
   - alias: "Check final authorization"
     choose:
       - conditions:
@@ -733,7 +733,7 @@ actions:
                       _window_expired: >-
                         {{ _window_mode == 'fixed' and
                            (states(_count_helper) | int(0) == 0 or
-                            as_timestamp(now()) - as_timestamp(states(_window_helper), default=0)
+                            as_timestamp(now()) - (state_attr(_window_helper, 'timestamp') | default(as_timestamp(states(_window_helper), default=0), true))
                             >= _window_seconds | float(900)) }}
                       _next_failure_count: >-
                         {{ 1 if _window_expired else states(_count_helper) | int(0) + 1 }}
@@ -760,7 +760,7 @@ actions:
                     value_template: >-
                       {{ states(_count_helper) | int(-1) == _next_failure_count | int
                          and (_next_failure_count | int < _maximum_failures | int(1)
-                              or as_timestamp(states(_lock_helper), default=0) > as_timestamp(now())) }}
+                              or (state_attr(_lock_helper, 'timestamp') | default(as_timestamp(states(_lock_helper), default=0), true)) > as_timestamp(now())) }}
                   - choose:
                       - conditions: "{{ _next_failure_count | int >= _maximum_failures | int(1) }}"
                         sequence: !input lock_started_actions
@@ -794,7 +794,7 @@ actions:
     condition: template
     value_template: >-
       {{ _cooldown_seconds | int(0) == 0 or _cooldown_on != 'recognition'
-         or as_timestamp(states(_cooldown_helper), default=0) > as_timestamp(now()) }}
+         or (state_attr(_cooldown_helper, 'timestamp') | default(as_timestamp(states(_cooldown_helper), default=0), true)) > as_timestamp(now()) }}
   - alias: "Run the authorized user action exactly once"
     choose:
       - conditions: "{{ true }}"

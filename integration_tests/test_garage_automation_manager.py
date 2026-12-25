@@ -74,7 +74,7 @@ async def build(tmp_path, **options):
             stamp = float(data["timestamp"])
             for entity_id in names:
                 hass.states.async_set(entity_id, datetime.fromtimestamp(
-                    stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+                    stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         if (call.domain, call.service) == ("input_text", "set_value"):
             names = data.get("entity_id", [])
             if isinstance(names, str):
@@ -193,8 +193,9 @@ async def test_auto_close_requires_current_clearance_and_close_conditions(tmp_pa
     try:
         setup(garage="open", safety="off")
         # A stored deadline inside the allowed 5-minute overdue safety window.
+        stamp = int(time() - 45)
         hass.states.async_set(DEADLINE, datetime.fromtimestamp(
-            time() - 45, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+            stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         hass.states.async_set("input_boolean.allow_closing", "off")
         await run("minute_check")
         assert not actions(calls, "cover", "close_cover")
@@ -219,8 +220,9 @@ async def test_overdue_deadline_is_not_replayed_after_long_outage(tmp_path):
     )
     try:
         setup(garage="open", safety="off")
+        stamp = int(time() - 7200)
         hass.states.async_set(DEADLINE, datetime.fromtimestamp(
-            time() - 7200, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+            stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         await run("startup")
         await run("minute_check")
         assert not actions(calls, "cover", "close_cover")
@@ -237,8 +239,9 @@ async def test_mobile_warning_extension_cancel_and_safe_close_now(tmp_path):
     )
     try:
         setup(garage="open", safety="off")
+        stamp = int(time() + 200)
         hass.states.async_set(DEADLINE, datetime.fromtimestamp(
-            time() + 200, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+            stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         await run("deadline_changed")
         alerts = actions(calls, "notify", "mobile_app_phone")
         assert len(alerts) == 1
@@ -311,8 +314,9 @@ async def test_timer_closes_without_home_assistant_clearance_sensor(tmp_path):
     )
     try:
         setup(garage="open", safety="unknown")
+        stamp = int(time() - 40)
         hass.states.async_set(DEADLINE, datetime.fromtimestamp(
-            time() - 40, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+            stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         await run("minute_check")
         assert len(actions(calls, "cover", "close_cover")) == 1
         assert hass.states.get(GARAGE).state == "closed"
@@ -356,8 +360,9 @@ async def test_configured_sensor_blocks_closing_even_if_it_fails(tmp_path):
     )
     try:
         setup(garage="open", safety="off")
+        stamp = int(time() - 45)
         hass.states.async_set(DEADLINE, datetime.fromtimestamp(
-            time() - 45, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+            stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         for blocked in ("on", "unknown", "unavailable"):
             hass.states.async_set(CLEAR, blocked)
             await run("minute_check")

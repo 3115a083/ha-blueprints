@@ -219,8 +219,9 @@ async def test_selected_notify_entities_receive_warning_without_companion_button
     )
     try:
         setup(garage="open")
+        stamp = int(time() + 180)
         hass.states.async_set(DEADLINE, datetime.fromtimestamp(
-            time() + 180, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+            stamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), {"timestamp": stamp})
         await run("deadline_changed")
         messages = actions(calls, "notify", "send_message")
         assert len(messages) == 1

@@ -159,6 +159,34 @@ class MusicAssistantNSPanelTests(unittest.TestCase):
         self.assertIn("**Display limitation:**", guide)
         self.assertIn("music_assistant_nspanel/README.md", catalog)
 
+    def test_button_guard_filters_non_press_events(self):
+        from datetime import datetime, timezone, timedelta
+        from types import SimpleNamespace
+        now = datetime.now(timezone.utc)
+        check = self.jinja.from_string(self.blueprint["conditions"][0]["value_template"])
+        def timestamp(value, default=0):
+            if isinstance(value, datetime):
+                return value.timestamp()
+            try:
+                return datetime.fromisoformat(value).timestamp()
+            except (TypeError, ValueError):
+                return default
+        def evaluate(before, after, changed=now, trigger_id="play_selection"):
+            trigger = SimpleNamespace(
+                id=trigger_id,
+                from_state=None if before is None else SimpleNamespace(state=before),
+                to_state=None if after is None else SimpleNamespace(state=after, last_changed=changed),
+            )
+            return check.render(trigger=trigger, as_timestamp=timestamp).strip() == "True"
+        fresh = now.isoformat()
+        old = (now - timedelta(minutes=5)).isoformat()
+        self.assertTrue(evaluate("unknown", fresh))
+        self.assertFalse(evaluate(None, fresh))
+        self.assertFalse(evaluate(fresh, fresh))
+        self.assertFalse(evaluate(fresh, "unavailable"))
+        self.assertFalse(evaluate(fresh, old))
+        self.assertTrue(evaluate(None, None, trigger_id="initialize"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -368,7 +368,7 @@ class BlueprintTests(unittest.TestCase):
                 pending_id = f"input_boolean.pending_{number}"
                 deadline_id = f"input_datetime.deadline_{number}"
 
-                def evaluate(*, pending="on", deadline="2026-10-08 07:59:00", unique=True):
+                def evaluate(*, pending="on", deadline="2026-10-08 07:59:00", unique=True, stamp=None):
                     entities = {pending_id: pending, deadline_id: deadline}
                     values = {
                         prefix + "enabled": True,
@@ -379,6 +379,7 @@ class BlueprintTests(unittest.TestCase):
                         "is_state": lambda entity, state: entities[entity] == state,
                         "states": lambda entity: entities[entity],
                         "as_timestamp": timestamp,
+                        "state_attr": lambda entity, attr: stamp if entity == deadline_id and attr == "timestamp" else None,
                         "now": lambda: now,
                     }
                     return check.render(**values).strip().lower() == "true"
@@ -388,6 +389,8 @@ class BlueprintTests(unittest.TestCase):
                 self.assertFalse(evaluate(deadline="2026-10-08 08:01:00"))
                 self.assertFalse(evaluate(deadline="unavailable"))
                 self.assertFalse(evaluate(unique=False))
+                self.assertTrue(evaluate(deadline="2026-10-08 09:00:00", stamp=now.timestamp()-60))
+                self.assertFalse(evaluate(stamp=now.timestamp()+60))
 
     def test_independent_timed_arrival_slots(self):
         """One arrival runs up to three isolated routines, with their own durations."""

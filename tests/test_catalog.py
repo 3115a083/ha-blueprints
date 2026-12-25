@@ -60,3 +60,15 @@ class CatalogTests(unittest.TestCase):
                 guide=(path.parent/'README.md').read_text()
                 self.assertIn('```text\n'+source+'\n```',guide)
                 self.assertIn('blueprints_updater.reload',guide)
+
+    def test_current_automation_syntax(self):
+        for path in self.paths:
+            with self.subTest(path=path.name):
+                config = yaml.load(path.read_text(), Loader=Loader)
+                self.assertFalse({'trigger', 'condition', 'action'} & config.keys())
+                for trigger in config['triggers']:
+                    self.assertTrue({'trigger', 'triggers'} & trigger.keys())
+                    self.assertNotIn('platform', trigger)
+                self.assertIn('actions', config)
+                # A service filter inside call_service event_data is valid.
+                self.assertNotRegex(path.read_text(), r'(?m)^\s*-\s+service(?:_template)?:')

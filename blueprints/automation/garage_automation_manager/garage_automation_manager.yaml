@@ -635,7 +635,7 @@ variables:
            and safety_sensor.startswith('binary_sensor.')
            and states(safety_sensor) == safe_state) }}
   deadline_ts: >-
-    {{ as_timestamp(states(deadline_helper), 0) if
+    {{ (state_attr(deadline_helper, 'timestamp') | default(as_timestamp(states(deadline_helper), 0), true)) if
        deadline_helper != 'input_datetime.garage_close_deadline_placeholder'
        else 0 }}
   timestamp_now: "{{ as_timestamp(now()) }}"

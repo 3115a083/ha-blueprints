@@ -177,7 +177,7 @@ class UnlockSequenceTests(unittest.TestCase):
         self.assertIn("_failure_recorded: true", self.text)
         self.assertIn("not _failure_recorded", self.text)
         self.assertIn("_failure_recorded: false", self.text)
-        self.assertIn("and as_timestamp(states(_lock_helper)", self.text)
+        self.assertIn("and (state_attr(_lock_helper, 'timestamp')", self.text)
         self.assertEqual(self.text.count("sequence: !input failure_actions"), 3)
 
     def test_persistent_deadline_write_precedes_counter_increment(self):

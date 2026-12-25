@@ -318,7 +318,7 @@ actions:
         {% endfor %}
         {{ ns.count }}
       last_attempt: >-
-        {{ as_timestamp(states(cooldown_helper), 0) if cooldown_helper != '' else 0 }}
+        {{ (state_attr(cooldown_helper, 'timestamp') | default(as_timestamp(states(cooldown_helper), 0), true)) if cooldown_helper != '' else 0 }}
   - alias: "Report an empty device configuration"
     if:
       - condition: template

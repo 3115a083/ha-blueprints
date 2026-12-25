@@ -411,6 +411,7 @@ triggers:
   - trigger: state
     entity_id: !input monitored_contacts
     id: contact_changed
+    to: null
   - trigger: time_pattern
     minutes: "/1"
     id: deadline_check
