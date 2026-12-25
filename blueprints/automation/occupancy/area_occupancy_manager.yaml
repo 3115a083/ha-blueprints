@@ -840,8 +840,8 @@ actions:
                      and temporary_enabled and temporary_helpers_unique | bool
                      and temporary_deadline != '' and temporary_pending != ''
                      and is_state(temporary_pending, 'on')
-                     and as_timestamp(states(temporary_deadline), 0) > 0
-                     and as_timestamp(states(temporary_deadline), 0) <= as_timestamp(now()) }}
+                     and (state_attr(temporary_deadline, 'timestamp') | default(as_timestamp(states(temporary_deadline), 0), true)) > 0
+                     and (state_attr(temporary_deadline, 'timestamp') | default(as_timestamp(states(temporary_deadline), 0), true)) <= as_timestamp(now()) }}
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ temporary_pending }}"
@@ -866,8 +866,8 @@ actions:
                      and temporary_2_enabled and temporary_helpers_unique | bool
                      and temporary_2_deadline != '' and temporary_2_pending != ''
                      and is_state(temporary_2_pending, 'on')
-                     and as_timestamp(states(temporary_2_deadline), 0) > 0
-                     and as_timestamp(states(temporary_2_deadline), 0) <= as_timestamp(now()) }}
+                     and (state_attr(temporary_2_deadline, 'timestamp') | default(as_timestamp(states(temporary_2_deadline), 0), true)) > 0
+                     and (state_attr(temporary_2_deadline, 'timestamp') | default(as_timestamp(states(temporary_2_deadline), 0), true)) <= as_timestamp(now()) }}
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ temporary_2_pending }}"
@@ -892,8 +892,8 @@ actions:
                      and temporary_3_enabled and temporary_helpers_unique | bool
                      and temporary_3_deadline != '' and temporary_3_pending != ''
                      and is_state(temporary_3_pending, 'on')
-                     and as_timestamp(states(temporary_3_deadline), 0) > 0
-                     and as_timestamp(states(temporary_3_deadline), 0) <= as_timestamp(now()) }}
+                     and (state_attr(temporary_3_deadline, 'timestamp') | default(as_timestamp(states(temporary_3_deadline), 0), true)) > 0
+                     and (state_attr(temporary_3_deadline, 'timestamp') | default(as_timestamp(states(temporary_3_deadline), 0), true)) <= as_timestamp(now()) }}
               - action: input_boolean.turn_off
                 target:
                   entity_id: "{{ temporary_3_pending }}"

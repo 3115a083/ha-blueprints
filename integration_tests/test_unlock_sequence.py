@@ -174,6 +174,7 @@ async def hardened_environment(tmp_path, **inputs):
                 value = call.data.get('datetime')
                 if 'timestamp' in call.data:
                     value = datetime.fromtimestamp(float(call.data['timestamp']), timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+                attrs['timestamp'] = datetime.fromisoformat(value).replace(tzinfo=timezone.utc).timestamp()
                 hass.states.async_set(entity, value, attrs)
     for domain, service in [('persistent_notification', 'create'), ('input_number', 'set_value'), ('input_datetime', 'set_datetime')]:
         hass.services.async_register(domain, service, record)

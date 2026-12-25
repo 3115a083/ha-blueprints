@@ -318,6 +318,7 @@ triggers:
   - trigger: state
     entity_id: !input monitored_illuminance_sensors
     id: lux_changed
+    to: null
     enabled: "{{ _monitored_lux | count > 0 }}"
   - trigger: time_pattern
     seconds: "/15"
